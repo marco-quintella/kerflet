@@ -305,6 +305,26 @@ describe("cli contract", () => {
 		}
 	});
 
+	it("reports a filesystem write failure during migrate create as KRF3010", () => {
+		const project = makeTempProject({ schema: DEFAULT_SCHEMA });
+		try {
+			writeFileSync(join(project.dir, "blocked"), "not a directory", "utf8");
+			project.writeConfig(
+				'import { defineConfig } from "kerflet/config";\n\nexport default defineConfig({ migrations: "./blocked/migrations" });\n',
+			);
+			const result = project.cli(["migrate", "create", "--name", "init", "--json"]);
+			expect(result.status).toBe(1);
+			const envelope = parseEnvelope(result.stdout);
+			expect(envelope.command).toBe("migrate create");
+			expect(envelope.ok).toBe(false);
+			const finding = findCode(envelope, "KRF3010");
+			expect(finding.hint).toContain("Check write permissions");
+			expect(finding.detail.join(" ")).toContain("0001_init.sql");
+		} finally {
+			project.cleanup();
+		}
+	});
+
 	it("nodeIsSupported matches the documented Node range", () => {
 		const cases: Array<[string, boolean]> = [
 			["v22.17.9", false],
@@ -323,6 +343,7 @@ describe("cli contract", () => {
 			else {
 				expect(finding?.code, version).toBe("KRF5005");
 				expect(finding?.detail.join(" "), version).toContain(version);
+				expect(finding?.hint, version).toContain("Node 22.18+");
 			}
 		}
 	});

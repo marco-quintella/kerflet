@@ -56,6 +56,11 @@ export const comments = table("comments", {
 	body: text(),
 });
 
-export const schema = defineSchema({ users, posts, comments });
+export const tags = table("tags", {
+	id: id.integer(),
+	name: text(),
+});
+
+export const schema = defineSchema({ users, posts, comments, tags });
 
 export const db = createClient({ schema, database: ":memory:" });

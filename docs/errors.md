@@ -27,7 +27,7 @@ CLI `--json` output and runtime errors share one shape.
 
 | Code | Message | Meaning | Fix |
 | --- | --- | --- | --- |
-| <a id="krf1001"></a>KRF1001 | duplicate column name | Two columns in one table share a name. | Rename or remove one column. |
+| <a id="krf1001"></a>KRF1001 | duplicate name | A column name repeats in one table, or a table name repeats or collides case-insensitively. | Rename or remove the duplicate column or table. |
 | <a id="krf1002"></a>KRF1002 | foreign key target not found | `references()` names a table that is not in the schema. | Pass the name of a table defined in the schema. |
 | <a id="krf1003"></a>KRF1003 | index column not found | An index lists a column the table does not have. | Fix the name or add the column. |
 | <a id="krf1004"></a>KRF1004 | default does not match column type | The default value cannot be stored in the column kind. | Use a value of the column kind, or remove `.default()`. |
@@ -35,8 +35,8 @@ CLI `--json` output and runtime errors share one shape.
 | <a id="krf1006"></a>KRF1006 | json column needs a parser | `json()` requires a parser so stored values are validated. | Pass a parser: `json(parseSettings)`. |
 | <a id="krf1007"></a>KRF1007 | invalid identifier | A table, column or index name does not match `[a-z_][a-zA-Z0-9_]*`. | Rename it. |
 | <a id="krf1008"></a>KRF1008 | foreign key type mismatch | A referencing column kind does not match the target id kind. | Use `integer()` for integer ids and `text()` for uuid ids. |
-| <a id="krf1009"></a>KRF1009 | schema key does not match table name | The key in `defineSchema({ ... })` differs from the table name passed to `table()`. | Use the table name as the `defineSchema` key. |
-| <a id="krf1010"></a>KRF1010 | duplicate index name | Two indexes share a name across the schema. SQLite index names are database-wide. | Rename one index. |
+| <a id="krf1009"></a>KRF1009 | schema key does not match table name | The key in `defineSchema({ ... })` differs from the table name passed to `table()`. Duplicate table definitions report KRF1001 instead. | Use the table name as the `defineSchema` key. |
+| <a id="krf1010"></a>KRF1010 | duplicate index name | An index name collides case-insensitively with another index or with a table name. SQLite table and index names share one database-wide namespace. | Rename the index or table so SQLite names are unique case-insensitively. |
 
 ## Migrations: KRF3xxx
 

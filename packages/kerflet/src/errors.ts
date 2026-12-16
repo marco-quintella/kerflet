@@ -35,7 +35,7 @@ export type KerfletErrorCode =
 	| "KRF5005";
 
 export const ERROR_MESSAGES: Record<KerfletErrorCode, string> = {
-	KRF1001: "duplicate column name",
+	KRF1001: "duplicate name",
 	KRF1002: "foreign key target not found",
 	KRF1003: "index column not found",
 	KRF1004: "default does not match column type",
@@ -72,7 +72,7 @@ export const ERROR_MESSAGES: Record<KerfletErrorCode, string> = {
 };
 
 export const DEFAULT_HINTS: Partial<Record<KerfletErrorCode, string>> = {
-	KRF1001: "Rename or remove one column.",
+	KRF1001: "Rename or remove the duplicate column or table.",
 	KRF1002: "Pass the name of a table defined in the schema.",
 	KRF1003: "Fix the column name or add the column.",
 	KRF1004: "Use a value of the column kind, or remove .default().",
@@ -81,7 +81,7 @@ export const DEFAULT_HINTS: Partial<Record<KerfletErrorCode, string>> = {
 	KRF1007: "Rename it to match [a-z_][a-zA-Z0-9_]*.",
 	KRF1008: "Use integer() for integer ids and text() for uuid ids.",
 	KRF1009: "Use the table name as the defineSchema key.",
-	KRF1010: "Rename one index; SQLite index names are database-wide.",
+	KRF1010: "Rename the index or table so SQLite names are unique case-insensitively.",
 	KRF3001: "Renumber the newer files to close the gap, or fix the file name.",
 	KRF3002: "Restore the file. Put new changes in a new migration.",
 	KRF3003: "Restore the missing file or point at the right database.",

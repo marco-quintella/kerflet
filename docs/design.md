@@ -203,7 +203,7 @@ Rules:
 - `.default(value)`, `.defaultNow()`, and auto ids make the insert key optional. `.defaultNow()` exists on `timestamp()` only.
 - `.unique()` creates a unique index named `<table>_<column>_key`.
 - `.references(table, options)` is valid on `integer()` when the target id is `id.integer()`, and on `text()` when the target id is `id.uuid()`. `onDelete` defaults to `restrict`. `relation` and `inverse` default as described under Relations.
-- `index(name, columns)` takes columns of the same table. Index names, including generated `<table>_<column>_key` names, are unique across the schema (`KRF1010`).
+- `index(name, columns)` takes columns of the same table. Table names are unique case-insensitively (`KRF1001`). Index names, including generated `<table>_<column>_key` names, are unique case-insensitively across the schema and share SQLite's namespace with table names (`KRF1010`).
 - `defineSchema({ ... })` keys must equal the table names (`KRF1009`).
 - Table and column names match `[a-z_][a-zA-Z0-9_]*`.
 
@@ -317,7 +317,7 @@ error  KRF3006  database differs from schema
 
 ### Migration files
 
-- Name: `NNNN_slug.sql`, `NNNN` from `0001`, `slug` in `[a-z0-9][a-z0-9_-]*`.
+- Name: `NNNN_slug.sql`, `NNNN` from `0001`, `slug` in `[a-z0-9][a-z0-9_-]*` in 1 to 64 characters.
 - Content: plain SQLite SQL in UTF-8 with LF line endings. No down section in v0.1.
 - Checksum: SHA-256 of the file bytes after CRLF to LF normalization.
 - Ledger table: `_kerflet_migrations(version INTEGER PRIMARY KEY, name TEXT NOT NULL, checksum TEXT NOT NULL, applied_at TEXT NOT NULL)`. `applied_at` is an ISO-8601 UTC string.

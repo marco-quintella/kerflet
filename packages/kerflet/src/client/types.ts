@@ -6,6 +6,7 @@ import type {
 	TablesOfSchema,
 	UpdateData,
 	Where,
+	WithArg,
 	WithParam,
 	WithResult,
 } from "../schema/type-helpers.ts";
@@ -26,10 +27,10 @@ export interface RawQuery {
 
 export interface TableApi<TD, TBL> {
 	findMany<W extends WithParam<TD, TBL> = {}>(
-		args?: FindManyBase<TD> & { readonly with?: W },
+		args?: FindManyBase<TD> & { readonly with?: WithArg<TD, TBL, W> },
 	): Promise<Array<WithResult<TD, TBL, W>>>;
 	findOne<W extends WithParam<TD, TBL> = {}>(
-		args: FindOneBase<TD> & { readonly with?: W },
+		args: FindOneBase<TD> & { readonly with?: WithArg<TD, TBL, W> },
 	): Promise<WithResult<TD, TBL, W> | null>;
 	insert(values: InferInsert<TD>): Promise<InferSelect<TD>>;
 	insertMany(values: readonly InferInsert<TD>[]): Promise<InferSelect<TD>[]>;

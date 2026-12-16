@@ -1,9 +1,9 @@
-import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { fail, KerfletError } from "../errors.ts";
 import { checksumSql } from "./checksum.ts";
 
-const FILE_PATTERN = /^(\d{4})_([a-z0-9][a-z0-9_-]*)\.sql$/;
+const FILE_PATTERN = /^(\d{4})_([a-z0-9][a-z0-9_-]{0,63})\.sql$/;
 const MIGRATION_NAME_PATTERN = /^[a-z0-9][a-z0-9_-]{0,63}$/;
 
 export function isValidMigrationName(name: string): boolean {
@@ -37,6 +37,10 @@ export function loadMigrationFiles(migrationsDir: string): LoadedMigrations {
 	const files: MigrationFile[] = [];
 	if (!existsSync(migrationsDir)) {
 		return { files, findings, numberingValid: true };
+	}
+	if (!statSync(migrationsDir).isDirectory()) {
+		findings.push(fail("KRF3001", { detail: [`migrations path is not a directory: ${migrationsDir}`] }));
+		return { files, findings, numberingValid: false };
 	}
 	const names = readdirSync(migrationsDir)
 		.filter((name) => name.endsWith(".sql"))

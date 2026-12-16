@@ -1,23 +1,11 @@
 import { existsSync } from "node:fs";
-import { fail, findingFromError, isKerfletError, type KerfletError } from "../../errors.ts";
+import { findingFromError, isKerfletError, type KerfletError } from "../../errors.ts";
 import { loadSchemaModule } from "../../schema/load.ts";
 import { loadConfig } from "../config.ts";
+import { nodeIsSupported, nodeUnsupportedFinding } from "../node-version.ts";
 import { toInfo, type CommandOutput } from "../output.ts";
 
-export function nodeIsSupported(version: string): boolean {
-	const match = /^v?(\d+)\.(\d+)/.exec(version);
-	if (match === null) return false;
-	const major = Number(match[1]);
-	const minor = Number(match[2]);
-	return (major === 22 && minor >= 18) || major >= 24;
-}
-
-export function nodeUnsupportedFinding(version: string): KerfletError | null {
-	if (nodeIsSupported(version)) return null;
-	return fail("KRF5005", {
-		detail: [version, "supported: Node 22.18+ on the 22 line, or Node 24+"],
-	});
-}
+export { nodeIsSupported, nodeUnsupportedFinding } from "../node-version.ts";
 
 export async function execute(configFlag: string | undefined): Promise<CommandOutput> {
 	const command = "doctor";

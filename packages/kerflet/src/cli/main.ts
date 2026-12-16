@@ -1,13 +1,9 @@
 #!/usr/bin/env node
 import { findingFromError, isKerfletError } from "../errors.ts";
 import { parseArgs, USAGE, UsageError, type ParsedArgs } from "./args.ts";
-import { execute as checkCommand } from "./commands/check.ts";
-import { execute as doctorCommand, nodeUnsupportedFinding } from "./commands/doctor.ts";
-import { execute as migrateApplyCommand } from "./commands/migrate-apply.ts";
-import { execute as migrateCreateCommand } from "./commands/migrate-create.ts";
-import { execute as migrateStatusCommand } from "./commands/migrate-status.ts";
-import { printHuman, printJson, type CommandOutput } from "./output.ts";
 import { isValidMigrationName } from "../migrate/files.ts";
+import { nodeUnsupportedFinding } from "./node-version.ts";
+import { printHuman, printJson, type CommandOutput } from "./output.ts";
 
 function validate(parsed: ParsedArgs): void {
 	const { command, subcommand, offline, name } = parsed;
@@ -39,6 +35,31 @@ function validate(parsed: ParsedArgs): void {
 	throw new UsageError(`unknown command ${command}`);
 }
 
+function canonicalCommand(parsed: ParsedArgs): string {
+	return parsed.subcommand !== undefined ? `migrate ${parsed.subcommand}` : parsed.command;
+}
+
+async function dispatch(parsed: ParsedArgs): Promise<CommandOutput> {
+	if (parsed.command === "check") {
+		const { execute } = await import("./commands/check.ts");
+		return execute(parsed.config, parsed.offline);
+	}
+	if (parsed.command === "doctor") {
+		const { execute } = await import("./commands/doctor.ts");
+		return execute(parsed.config);
+	}
+	if (parsed.subcommand === "create") {
+		const { execute } = await import("./commands/migrate-create.ts");
+		return execute(parsed.config, parsed.name as string);
+	}
+	if (parsed.subcommand === "apply") {
+		const { execute } = await import("./commands/migrate-apply.ts");
+		return execute(parsed.config);
+	}
+	const { execute } = await import("./commands/migrate-status.ts");
+	return execute(parsed.config);
+}
+
 async function runCli(argv: string[]): Promise<number> {
 	let parsed: ParsedArgs;
 	try {
@@ -55,26 +76,18 @@ async function runCli(argv: string[]): Promise<number> {
 	let output: CommandOutput;
 	try {
 		const nodeFinding = nodeUnsupportedFinding(process.version);
-		if (nodeFinding !== null) {
+		if (nodeFinding !== null && parsed.command !== "doctor") {
 			output = {
 				envelope: {
 					ok: false,
-					command: parsed.command,
+					command: canonicalCommand(parsed),
 					findings: [findingFromError(nodeFinding)],
 					info: {},
 				},
 				okLine: "",
 			};
-		} else if (parsed.command === "check") {
-			output = await checkCommand(parsed.config, parsed.offline);
-		} else if (parsed.command === "doctor") {
-			output = await doctorCommand(parsed.config);
-		} else if (parsed.subcommand === "create") {
-			output = await migrateCreateCommand(parsed.config, parsed.name as string);
-		} else if (parsed.subcommand === "apply") {
-			output = await migrateApplyCommand(parsed.config);
 		} else {
-			output = await migrateStatusCommand(parsed.config);
+			output = await dispatch(parsed);
 		}
 	} catch (error) {
 		if (error instanceof UsageError) {
@@ -85,7 +98,7 @@ async function runCli(argv: string[]): Promise<number> {
 			output = {
 				envelope: {
 					ok: false,
-					command: parsed.command,
+					command: canonicalCommand(parsed),
 					findings: [findingFromError(error)],
 					info: {},
 				},

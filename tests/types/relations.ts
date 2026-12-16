@@ -43,6 +43,12 @@ async function main(): Promise<void> {
 	// F11 the column name is not the relation name
 	// @ts-expect-error
 	await db.posts.findOne({ where: { title: "x" }, with: { authorId: true } });
+	// F11 a table with no relations rejects every with key
+	// @ts-expect-error
+	await db.tags.findOne({ where: { id: 1 }, with: { bogus: true } });
+	// F11 the column name on a relationless table is not a relation name
+	// @ts-expect-error
+	await db.tags.findOne({ where: { id: 1 }, with: { name: true } });
 }
 
 void main;

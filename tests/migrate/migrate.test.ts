@@ -1,4 +1,4 @@
-import { existsSync } from "node:fs";
+import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { createMigration } from "../../packages/kerflet/src/migrate/create.ts";
@@ -42,6 +42,24 @@ describe("migration planner", () => {
 			}
 			expect(existsSync(join(project.dir, "escape.sql"))).toBe(false);
 			expect(existsSync(join(project.dir, "pwn.sql"))).toBe(false);
+		} finally {
+			project.cleanup();
+		}
+	});
+
+	it("rejects migration file slugs longer than 64 characters", () => {
+		const project = makeTempProject();
+		try {
+			mkdirSync(project.migrationsDir, { recursive: true });
+			writeFileSync(
+				join(project.migrationsDir, `0001_${"a".repeat(65)}.sql`),
+				'CREATE TABLE "t" ("id" integer primary key);\n',
+				"utf8",
+			);
+			const loaded = loadMigrationFiles(project.migrationsDir);
+			expect(loaded.files).toEqual([]);
+			expect(loaded.findings.map((findingItem) => findingItem.code)).toContain("KRF3001");
+			expect(loaded.findings[0]?.detail.join(" ")).toContain("invalid migration file name");
 		} finally {
 			project.cleanup();
 		}

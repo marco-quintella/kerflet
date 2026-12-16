@@ -190,6 +190,8 @@ export type WithMap<TD, TBL> = Simplify<ForwardMap<TD, TBL> & InverseMap<TD, TBL
 
 export type WithParam<TD, TBL> = { [K in keyof WithMap<TD, TBL>]?: true };
 
+export type WithArg<TD, TBL, W> = W & Record<Exclude<keyof W, keyof WithMap<TD, TBL>>, never>;
+
 export type WithResult<TD, TBL, W> = InferSelect<TD> & {
 	[K in keyof W as W[K] extends true
 		? K extends keyof WithMap<TD, TBL>

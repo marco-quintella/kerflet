@@ -66,7 +66,7 @@ Default export is a flat ESLint config for TypeScript files. It enables @typescr
 - kerflet migrate status [--json] [--config <path>]
 - kerflet doctor [--json] [--config <path>]
 
-Exit codes: 0 ok, 1 findings, 2 bad usage, 70 unexpected error. --json prints one JSON document { ok, command, findings, info } on stdout. Findings carry code, severity, message, detail, hint, docs, and optional file. Kerflet needs Node 22.18+ on the 22 line or 24+; any other version fails with KRF5005. A migrate create slug matches [a-z0-9][a-z0-9_-]* in 1 to 64 characters.
+Exit codes: 0 ok, 1 findings, 2 bad usage, 70 unexpected error. --json prints one JSON document { ok, command, findings, info } on stdout. Findings carry code, severity, message, detail, hint, docs, and optional file and line. Kerflet needs Node 22.18+ on the 22 line or 24+; any other version fails with KRF5005. A migrate create slug matches [a-z0-9][a-z0-9_-]* in 1 to 64 characters.
 
 ## Workflow when the schema changes
 
