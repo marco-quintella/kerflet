@@ -1,7 +1,9 @@
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="assets/logo-dark.svg">
-  <img src="assets/logo.svg" alt="Kerflet" width="300">
+  <source media="(prefers-color-scheme: dark)" srcset="assets/logo/lockup-dark.svg">
+  <img src="assets/logo/lockup-light.svg" alt="Kerflet" width="300">
 </picture>
+
+![CI](https://github.com/marco-quintella/kerflet/actions/workflows/ci.yml/badge.svg)
 
 **The agent-friendly TypeScript ORM.** Schema, types, and migrations that fit, and fail loudly when they don't.
 
@@ -88,7 +90,7 @@ Create the first migration, apply it, and check:
 $ npx kerflet migrate create --name create-tables
 ok  wrote migrations/0001_create-tables.sql
 $ npx kerflet migrate apply
-ok  applied 1 migrations, 1 total
+ok  applied 1 migration, 1 total
 $ npx kerflet check
 ok  schema valid, migrations replay clean, 0 pending
 ```
@@ -163,7 +165,7 @@ node scripts/bench-check.ts
 | [formal/lean/README.md](formal/lean/README.md) | Theorems, scope, and conformance vectors |
 | [docs/identity.md](docs/identity.md) | Name story, pronunciation, taglines, voice, palette, mark |
 | [docs/naming.md](docs/naming.md) | Availability evidence for the Kerflet name and rejected candidates |
-| [brand/board.html](brand/board.html) | Visual brand board |
+| [assets/brand-preview.html](assets/brand-preview.html) | Visual brand preview: lockup, mark sizes, palette, type, voice, product mock |
 
 ## Contributing
 

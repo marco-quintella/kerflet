@@ -62,7 +62,7 @@ Bad error message:
 | Ink | `#171412` | Text on light, mark tile, dark surfaces |
 | Paper | `#F4EFE5` | Page background on light, glyph on ink |
 | Walnut | `#8A5B38` | Secondary accents, inverted mark piece |
-| Kerf | `#D8A272` | Right piece of the mark only |
+| Kerf | `#D8A272` | Right piece of the mark (named for the kerf) |
 | Vermilion | `#D9482B` | Errors, destructive warnings, focus |
 | Verdigris | `#2F6F62` | Success, passing checks |
 
@@ -77,16 +77,20 @@ Use Ink and Paper for almost everything. Vermilion means an error or a destructi
 
 ## Mark
 
-The mark is a square ink tile split into two interlocking pieces with a six pixel gap between them. The gap is the kerf. The left piece is Paper. The right piece is Kerf. Two colors make the two pieces read at 16 pixels, where a one color version merges into a single block. The inverted mark on dark surfaces uses a Paper tile, an Ink left piece, and a Walnut right piece.
+The mark is a square tile split into two interlocking pieces. The channel between them is the kerf, 6 px at 64 px. The left piece is Paper. The right piece is Kerf. Two colors make the two pieces read at 16 pixels, where a one color version merges into a single block. On dark surfaces the inverted mark uses a Paper tile, an Ink left piece, and a Walnut right piece.
 
-Files:
+Files (all SVG, plain and hand-written):
 
-- `assets/mark.svg`: square tile, used for avatars and favicons.
-- `assets/logo.svg`: mark plus wordmark for light backgrounds.
-- `assets/logo-dark.svg`: mark plus wordmark for dark backgrounds.
-- `brand/board.html`: visual reference for the whole system.
+- `assets/logo/mark-light.svg`: square tile for light surfaces, used for avatars.
+- `assets/logo/mark-dark.svg`: inverted square tile for dark surfaces.
+- `assets/logo/favicon.svg`: favicon tile with a slightly wider kerf for 16 px.
+- `assets/logo/wordmark-light.svg`: `kerflet` wordmark for light surfaces.
+- `assets/logo/wordmark-dark.svg`: `kerflet` wordmark for dark surfaces.
+- `assets/logo/lockup-light.svg`: mark plus wordmark for light surfaces.
+- `assets/logo/lockup-dark.svg`: mark plus wordmark for dark surfaces.
+- `assets/brand-preview.html`: visual reference for the whole system.
 
-Do not stretch the mark, recolor the gap, or place the light wordmark on a dark surface.
+Do not stretch the mark, recolor the kerf gap, or place the light wordmark on a dark surface.
 
 ## Naming conventions
 
