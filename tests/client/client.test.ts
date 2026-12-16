@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { createClientWithDriver } from "../../packages/kerflet/src/client/client.ts";
@@ -39,6 +39,7 @@ const schema = defineSchema({
 type Db = Client<typeof schema>;
 
 async function withClient<T>(fn: (context: { db: Db; spy: CountingDriver }) => Promise<T>): Promise<T> {
+	mkdirSync(join(EXAMPLE_DIR, "data"), { recursive: true });
 	const dir = mkdtempSync(join(EXAMPLE_DIR, "data", "client-"));
 	const path = join(dir, "app.db");
 	createDatabaseFromSchema(path, schema.model);

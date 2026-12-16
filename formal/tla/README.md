@@ -133,11 +133,13 @@ Tool versions used for the check recorded below:
 - Java: Temurin JRE `21.0.13.1+2` LTS, installed at
   `C:/Users/2omma/.tools/jre21`.
 - `tla2tools.jar`: downloaded from
-  `https://github.com/tlaplus/tlaplus/releases/download/v1.8.0/tla2tools.jar`,
-  sha256 `23fd7a13617b05a86f2ed3de0d86776968fa1f4096bbff2f5db98190728d091d`.
-  The v1.8.0 asset is a dated build: the jar manifest says
-  `Implementation-Version: 2.0 2026-12-15` and TLC prints
-  `TLC2 Version 2026.12.15.015602 (rev: 5e4bb0c)`.
+  `https://github.com/tlaplus/tlaplus/releases/download/v1.7.4/tla2tools.jar`,
+  sha256 `936a262061c914694dfd669a543be24573c45d5aa0ff20a8b96b23d01e050e88`.
+  The v1.7.4 asset has been stable since 2024-08-08; its manifest says
+  `Implementation-Version: 2.0 2024-08-08` and TLC prints
+  `TLC2 Version 2.19 of 08 August 2024 (rev: 5a47802)`. The v1.8.0 and rolling
+  release assets are rebuilt in place, so this project pins v1.7.4 for
+  reproducible checks.
 
 Result of a clean run (one worker):
 

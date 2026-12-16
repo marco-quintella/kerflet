@@ -16,10 +16,11 @@ OUT_DIR="$TLA_DIR/.out"
 METADIR="$OUT_DIR/tlc"
 LOG="$OUT_DIR/tlc.log"
 
-# Pinned TLA+ tools release. The v1.8.0 asset is a dated build; TLC prints
-# its own version in the banner.
-TLA_JAR_URL="https://github.com/tlaplus/tlaplus/releases/download/v1.8.0/tla2tools.jar"
-TLA_JAR_SHA256="23fd7a13617b05a86f2ed3de0d86776968fa1f4096bbff2f5db98190728d091d"
+# Pinned TLA+ tools release. Use the immutable v1.7.4 asset: the v1.8.0 and
+# rolling release assets are rebuilt in place, so their bytes change over time
+# and a pinned sha256 would fail on the next download.
+TLA_JAR_URL="https://github.com/tlaplus/tlaplus/releases/download/v1.7.4/tla2tools.jar"
+TLA_JAR_SHA256="936a262061c914694dfd669a543be24573c45d5aa0ff20a8b96b23d01e050e88"
 
 # Native path for the directory holding the spec. On git-bash `pwd -W` gives
 # C:/Users/...; on Linux `pwd -W` fails and plain `pwd` is already native.
