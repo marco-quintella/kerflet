@@ -42,7 +42,7 @@ Good error message:
 MTS4001  empty where clause
   query: update users set role = ?  (0 conditions)
   fix:   db.users.update({ where: { id }, data: { role } })
-  docs:  https://github.com/marco-quintella/mortise/blob/main/docs/errors.md#MTS4001
+  docs:  https://github.com/marco-quintella/mortise/blob/main/docs/errors.md#mts4001
 ```
 
 Bad error message:

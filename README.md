@@ -61,7 +61,7 @@ export default defineSchema({ users, posts });
 ```ts
 // src/server.ts
 import { createClient } from 'mortise-orm';
-import schema from './db/schema';
+import schema from './db/schema.ts';
 
 const db = createClient({ schema, database: './data/app.db' });
 

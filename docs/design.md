@@ -29,6 +29,7 @@ Node 22.18 runs erasable TypeScript without a loader, and `node:sqlite` ships in
 ```
 packages/mortise/src/
   schema/      model, builders, parse, defineSchema     export ./schema
+  config/      defineConfig, config parse                export ./config
   codec/       column kinds, encode, validate, decode, row parse
   query/       query plan types, where compiler, SQL compile for SQLite
   client/      createClient, per-client queue, transaction context, raw sql
@@ -41,7 +42,7 @@ packages/mortise/src/
   index.ts     public runtime exports                           export .
 ```
 
-Dependency rule: `schema`, `codec`, `query`, `migrate`, and `check` are pure functions over data. Only `sqlite/driver.ts` imports `node:sqlite`. Only `cli/` touches the file system for config and output. A module never imports from `cli/`.
+Dependency rule: `schema`, `codec`, `query`, and the diff and emit functions in `migrate/` are pure functions over data. Only `sqlite/driver.ts` imports `node:sqlite`. File reads and writes live in `migrate/` for migration files and the ledger, in `check/` for replaying files through `migrate/`, and in `cli/` for config and output. A module never imports from `cli/`.
 
 ## Core data model
 
@@ -69,6 +70,7 @@ type ColumnModel = {
 	readonly kind: ColumnKind;
 	readonly nullable: boolean;
 	readonly hasDefault: boolean;
+	readonly defaultValue?: unknown; // present when the default is a static value
 	readonly enumValues?: readonly string[];  // enum only
 	readonly unique: boolean;
 	readonly parser?: (raw: unknown) => unknown; // json only
@@ -108,7 +110,7 @@ The `MORTISE_*` type names are valid SQLite type names with the affinity each ki
 
 Rule: Mortise owns the schema of the database file it points at. Tables written by other tools show up as extra tables in drift reports. Point Mortise at its own database or make the other tool write through migrations.
 
-Defaults are evaluated by the client on insert. `defaultNow()` resolves to `Date.now()` at insert time, so the schema diff never compares defaults. When the planner adds a NOT NULL column to an existing table, it emits the SQL `DEFAULT` clause from the static default.
+Defaults are evaluated by the client on insert. `defaultNow()` resolves to `Date.now()` at insert time and leaves `defaultValue` empty, so the schema diff never compares defaults. A static default is stored in `defaultValue`. When the planner adds a NOT NULL column to an existing table, it emits the SQL `DEFAULT` clause from `defaultValue` and raises `MTS3008` when it is absent.
 
 ### Query plan and conditions
 
@@ -208,7 +210,7 @@ Rules:
 
 ```ts
 import { createClient } from 'mortise-orm';
-import schema from './db/schema';
+import schema from './db/schema.ts';
 
 const db = createClient({ schema, database: process.env.DATABASE_PATH ?? './data/app.db' });
 ```
