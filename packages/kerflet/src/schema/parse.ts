@@ -176,12 +176,28 @@ export function parseSchema(
 		if (typeof name !== "string" || !isValidIdentifier(name)) {
 			throw fail("KRF1007", { detail: [`table name ${JSON.stringify(name)}`] });
 		}
+		if (exportName !== name) {
+			throw fail("KRF1009", { detail: [`export key ${exportName}`, `table ${name}`] });
+		}
 		if (rawByName.has(name)) {
 			throw fail("KRF1001", { detail: [`table ${name} is defined twice as ${exportName}`] });
 		}
 		const raw = parseRawTable(name, def);
 		rawTables.push(raw);
 		rawByName.set(name, raw);
+	}
+
+	const indexOwners = new Map<string, string>();
+	for (const raw of rawTables) {
+		for (const index of raw.indexes) {
+			const owner = indexOwners.get(index.name);
+			if (owner !== undefined) {
+				throw fail("KRF1010", {
+					detail: [`index ${index.name}`, `defined in tables ${owner} and ${raw.name}`],
+				});
+			}
+			indexOwners.set(index.name, raw.name);
+		}
 	}
 
 	const models = new Map<string, TableModel>();

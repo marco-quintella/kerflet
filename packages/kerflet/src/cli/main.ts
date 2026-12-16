@@ -7,6 +7,7 @@ import { execute as migrateApplyCommand } from "./commands/migrate-apply.ts";
 import { execute as migrateCreateCommand } from "./commands/migrate-create.ts";
 import { execute as migrateStatusCommand } from "./commands/migrate-status.ts";
 import { printHuman, printJson, type CommandOutput } from "./output.ts";
+import { isValidMigrationName } from "../migrate/files.ts";
 
 function validate(parsed: ParsedArgs): void {
 	const { command, subcommand, offline, name } = parsed;
@@ -16,6 +17,9 @@ function validate(parsed: ParsedArgs): void {
 		}
 		if (subcommand === "create") {
 			if (name === undefined) throw new UsageError("migrate create needs --name <slug>");
+			if (!isValidMigrationName(name)) {
+				throw new UsageError("migrate create --name must match [a-z0-9][a-z0-9_-]*");
+			}
 			if (offline) throw new UsageError("--offline is only valid on check");
 			return;
 		}

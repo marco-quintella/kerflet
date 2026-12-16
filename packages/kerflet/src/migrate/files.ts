@@ -4,6 +4,11 @@ import { fail, KerfletError } from "../errors.ts";
 import { checksumSql } from "./checksum.ts";
 
 const FILE_PATTERN = /^(\d{4})_([a-z0-9][a-z0-9_-]*)\.sql$/;
+const MIGRATION_NAME_PATTERN = /^[a-z0-9][a-z0-9_-]*$/;
+
+export function isValidMigrationName(name: string): boolean {
+	return MIGRATION_NAME_PATTERN.test(name);
+}
 
 export interface MigrationFile {
 	readonly version: number;

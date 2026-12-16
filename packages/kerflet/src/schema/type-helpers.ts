@@ -119,7 +119,9 @@ export type DeriveRel<Key extends string, Override> = Override extends string
 	? Override
 	: Key extends `${infer Base}Id`
 		? Base
-		: Key;
+		: Key extends `${infer Base}_id`
+			? Base
+			: Key;
 
 type UnionToIntersection<U> = (U extends unknown ? (arg: U) => void : never) extends (
 	arg: infer I,

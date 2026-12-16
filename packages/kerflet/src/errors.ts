@@ -7,6 +7,8 @@ export type KerfletErrorCode =
 	| "KRF1006"
 	| "KRF1007"
 	| "KRF1008"
+	| "KRF1009"
+	| "KRF1010"
 	| "KRF3001"
 	| "KRF3002"
 	| "KRF3003"
@@ -39,6 +41,8 @@ export const ERROR_MESSAGES: Record<KerfletErrorCode, string> = {
 	KRF1006: "json column needs a parser",
 	KRF1007: "invalid identifier",
 	KRF1008: "foreign key type mismatch",
+	KRF1009: "schema key does not match table name",
+	KRF1010: "duplicate index name",
 	KRF3001: "migration numbering has a gap",
 	KRF3002: "applied migration was edited",
 	KRF3003: "database is ahead of the repo",
@@ -72,6 +76,8 @@ export const DEFAULT_HINTS: Partial<Record<KerfletErrorCode, string>> = {
 	KRF1006: "Pass a parser: json(parseValue).",
 	KRF1007: "Rename it to match [a-z_][a-zA-Z0-9_]*.",
 	KRF1008: "Use integer() for integer ids and text() for uuid ids.",
+	KRF1009: "Use the table name as the defineSchema key.",
+	KRF1010: "Rename one index; SQLite index names are database-wide.",
 	KRF3001: "Renumber the newer files to close the gap.",
 	KRF3002: "Restore the file. Put new changes in a new migration.",
 	KRF3003: "Restore the missing file or point at the right database.",

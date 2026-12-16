@@ -35,12 +35,14 @@ CLI `--json` output and runtime errors share one shape.
 | <a id="krf1006"></a>KRF1006 | json column needs a parser | `json()` requires a parser so stored values are validated. | Pass a parser: `json(parseSettings)`. |
 | <a id="krf1007"></a>KRF1007 | invalid identifier | A table, column or index name does not match `[a-z_][a-zA-Z0-9_]*`. | Rename it. |
 | <a id="krf1008"></a>KRF1008 | foreign key type mismatch | A referencing column kind does not match the target id kind. | Use `integer()` for integer ids and `text()` for uuid ids. |
+| <a id="krf1009"></a>KRF1009 | schema key does not match table name | The key in `defineSchema({ ... })` differs from the table name passed to `table()`. | Use the table name as the `defineSchema` key. |
+| <a id="krf1010"></a>KRF1010 | duplicate index name | Two indexes share a name across the schema. SQLite index names are database-wide. | Rename one index. |
 
 ## Migrations: KRF3xxx
 
 | Code | Message | Meaning | Fix |
 | --- | --- | --- | --- |
-| <a id="krf3001"></a>KRF3001 | migration numbering has a gap | Files must run 0001 to N with no missing or repeated number. | Renumber the newer files to close the gap. |
+| <a id="krf3001"></a>KRF3001 | migration numbering has a gap | Files must run 0001 to N with names `NNNN_slug.sql`, no missing or repeated number, and a slug matching `[a-z0-9][a-z0-9_-]*`. | Renumber the newer files to close the gap, or fix the file name. |
 | <a id="krf3002"></a>KRF3002 | applied migration was edited | A migration in `_kerflet_migrations` has a different checksum than the file on disk. | Restore the file. Put new changes in a new migration. |
 | <a id="krf3003"></a>KRF3003 | database is ahead of the repo | `_kerflet_migrations` holds a version with no file in `migrations/`. | Restore the missing file or point at the right database. |
 | <a id="krf3004"></a>KRF3004 | pending migrations | Files on disk are not applied to the configured database. | `kerflet migrate apply` |

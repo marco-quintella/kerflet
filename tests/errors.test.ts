@@ -10,6 +10,8 @@ const CATALOG = [
 	"KRF1006",
 	"KRF1007",
 	"KRF1008",
+	"KRF1009",
+	"KRF1010",
 	"KRF3001",
 	"KRF3002",
 	"KRF3003",

@@ -131,7 +131,7 @@ Read [docs/llms.txt](docs/llms.txt) first. It lists every public export, the can
 | --- | --- |
 | `packages/kerflet` | The `kerflet` package and the `kerflet` CLI |
 | `examples/todo-sqlite` | Example app with four migrations and a script |
-| `tests` | Unit, integration, CLI, type fixtures, and `agent-bugs` tests named after failure ids `F01` to `F38` |
+| `tests` | Unit, integration, CLI, type fixtures, and `agent-bugs` tests named after failure ids, plus the lint and docs tests that carry `F13`, `F37`, and `F38` (all 38 ids have a test) |
 | `formal/tla` | TLA+ model of the client queue and transaction boundary, checked by TLC |
 | `formal/lean` | Lean 4 proofs for identifier, guard, and codec rules, plus shared conformance vectors |
 | `scripts` | Acceptance checks, quickstart and pack smoke, performance probes, formal runners |

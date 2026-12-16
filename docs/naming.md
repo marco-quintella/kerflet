@@ -6,7 +6,7 @@ The product in one sentence: an agent-friendly TypeScript ORM for codebases writ
 
 ## Method
 
-1. Built 22 candidates in three buckets: joinery dictionary words and close variants (Mortise, Tenon successors, Dovelan, Treenail, Rabett, Chiselo, Kerflet), Portuguese origin words and coined roots (Goivra, Cavilok, Encaix, Formelo, Sovela, Escopro, Dovelira), and coined roots from Latin or English (Junctile, Juncto, Plenaris, Velmora, Tenaro, Trevilo, Plumbra, Sprocca, Brimsal, Quilbra, Dovelira).
+1. Built 23 candidates in three buckets: joinery and woodworking words (Mortise, Treenail, Rabett, Chiselo, Dovelan, Kerflet), Portuguese-origin words and coined roots (Goivra, Cavilok, Encaix, Formelo, Sovela, Escopro, Dovelira, Sprocca), and coined Latin or English roots (Junctile, Juncto, Velmora, Tenaro, Trevilo, Plumbra, Brimsal, Quilbra, Yorlit).
 2. Ran the availability matrix on each with `naming-and-brand-identity/scripts/check-name.py`, which probes GitHub account, npm registry, PyPI, Docker Hub, RDAP for `.com`, `.dev`, `.io`, and GitHub repository search by name and by description/readme.
 3. Web searched the exact quoted name, and the exact name with `ORM database`, before committing.
 4. Rejected every candidate with a hit in the category, a taken registry name, a taken matching domain, or trademark/name collision.
@@ -30,9 +30,11 @@ The product in one sentence: an agent-friendly TypeScript ORM for codebases writ
 Matrix command and raw line:
 
 ```console
-$ GITHUB_TOKEN=$(gh auth token) python3 scripts/check-name.py kerflet
+$ GITHUB_TOKEN=$(gh auth token) python3 "$NAMING_SKILL/scripts/check-name.py" kerflet
 kerflet | gh_user=404 npm=404 pypi=404 docker=404 | .com=404 .dev=404 .io=404 | gh_repos=0| | gh_desc=0|
 ```
+
+`NAMING_SKILL` points at the `naming-and-brand-identity` skill directory; the full path on this machine is in Reproduce below.
 
 `kerflet` is 7 lowercase ASCII letters, two syllables, same length as the previous wordmark, so the existing lockup geometry still fits.
 
@@ -72,6 +74,7 @@ The first name, Mortise, is a joinery term, but it is already in broad use:
 | Dovelira | `.com` registered, clothing embroidery results |
 | Brimsal | returns only name-generator and surname-list noise; no product, but low brand signal |
 | Sprocca | surname and Italian place names in web results; usable fallback, weaker than Kerflet |
+| Yorlit | GitHub account taken |
 
 ## Limits of this proof
 
@@ -80,8 +83,9 @@ This proves no use was found on the checked axes on 2026-12-16: GitHub accounts,
 ## Reproduce
 
 ```console
-cd "$HOME/AppData/Local/hermes/skills/creative/naming-and-brand-identity"
-GITHUB_TOKEN="$(gh auth token)" python3 scripts/check-name.py kerflet
+# Path varies by OS and Hermes profile; this is the one on this Windows machine.
+NAMING_SKILL="$HOME/AppData/Local/hermes/skills/creative/naming-and-brand-identity"
+GITHUB_TOKEN="$(gh auth token)" python3 "$NAMING_SKILL/scripts/check-name.py" kerflet
 npm view kerflet version
 curl -s -o /dev/null -w "%{http_code}\n" https://api.github.com/users/kerflet
 for tld in com dev io; do curl -sL -o /dev/null -w "kerflet.$tld=%{http_code}\n" "https://rdap.org/domain/kerflet.$tld"; done

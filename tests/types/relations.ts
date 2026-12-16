@@ -26,6 +26,12 @@ async function main(): Promise<void> {
 	// F11 a relation value is true, not an object
 	// @ts-expect-error
 	await db.posts.findMany({ with: { author: { name: true } } });
+
+	// snake_case foreign key column author_id exposes the relation as author
+	const comment = await db.comments.findOne({ where: { id: 1 }, with: { author: true } });
+	if (comment !== null) {
+		type _commentAuthor = Expect<Equal<typeof comment.author, InferSelect<typeof users>>>;
+	}
 }
 
 void main;

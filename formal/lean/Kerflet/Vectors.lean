@@ -39,12 +39,10 @@ example : countCode 34 (quoteCodepoints [117, 115, 101, 114, 115]) = 2 := by dec
 -- The JSON values (for example "x" or 1) are not inspected by the guard, so
 -- the comparison model uses an integer placeholder for the value.
 
+-- {} and {"or": []} encode to the same record: this model tracks no presence
+-- bit for "or", so the two JSON vectors share one Lean example.
 example : Where.wellFormed { cols := [], ors := [] } = false ∧
     (compileDelete { whereCond := { cols := [], ors := [] } }).isSome = false := by decide
--- {}
-example : Where.wellFormed { cols := [], ors := [] } = false ∧
-    (compileDelete { whereCond := { cols := [], ors := [] } }).isSome = false := by decide
--- {"or": []}
 example : Where.wellFormed { cols := [], ors := [Cond.cmp "title" 0] } = true ∧
     (compileDelete { whereCond := { cols := [], ors := [Cond.cmp "title" 0] } }).isSome = true := by decide
 -- {"or": [{"title": "x"}]}

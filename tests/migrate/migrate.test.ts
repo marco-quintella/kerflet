@@ -1,3 +1,5 @@
+import { existsSync } from "node:fs";
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { createMigration } from "../../packages/kerflet/src/migrate/create.ts";
 import { diffModels, formatDriftLine } from "../../packages/kerflet/src/migrate/diff.ts";
@@ -26,6 +28,25 @@ const baseSchema = defineSchema({
 });
 
 describe("migration planner", () => {
+	it("rejects invalid migration names before writing a file", async () => {
+		const project = makeTempProject();
+		try {
+			for (const name of ["../escape", "add bio", "x/../pwn"]) {
+				const result = await createMigration({
+					schemaPath: project.schemaPath,
+					migrationsDir: project.migrationsDir,
+					name,
+				});
+				const finding = result.findings.find((item) => item.code === "KRF3001");
+				expect(finding?.detail.join(" "), name).toContain("invalid migration name");
+			}
+			expect(existsSync(join(project.dir, "escape.sql"))).toBe(false);
+			expect(existsSync(join(project.dir, "pwn.sql"))).toBe(false);
+		} finally {
+			project.cleanup();
+		}
+	});
+
 	it("emits deterministic SQL for an initial schema", () => {
 		const model = baseSchema.model;
 		const diff = diffModels(emptySchemaModel(), model);

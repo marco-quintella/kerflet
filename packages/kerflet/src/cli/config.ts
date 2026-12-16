@@ -1,5 +1,5 @@
-import { existsSync } from "node:fs";
-import { dirname, isAbsolute, relative, resolve } from "node:path";
+import { existsSync, realpathSync } from "node:fs";
+import { basename, dirname, isAbsolute, relative, resolve, sep } from "node:path";
 import { pathToFileURL } from "node:url";
 import { fail, isKerfletError, type KerfletError } from "../errors.ts";
 import { nextImportStamp } from "../schema/import-stamp.ts";
@@ -18,9 +18,22 @@ export interface ConfigLoadResult {
 
 const KNOWN_FIELDS = ["schema", "database", "migrations"] as const;
 
+function canonicalPath(target: string): string {
+	const missing: string[] = [];
+	let current = target;
+	while (!existsSync(current)) {
+		const parent = dirname(current);
+		if (parent === current) break;
+		missing.unshift(basename(current));
+		current = parent;
+	}
+	const base = existsSync(current) ? realpathSync.native(current) : current;
+	return resolve(base, ...missing);
+}
+
 function isInside(root: string, candidate: string): boolean {
 	const rel = relative(root, candidate);
-	return rel === "" || (!rel.startsWith("..") && !isAbsolute(rel));
+	return rel === "" || (rel !== ".." && !rel.startsWith(`..${sep}`) && !isAbsolute(rel));
 }
 
 function escapesRoot(label: string, raw: string, root: string): KerfletError {
@@ -31,9 +44,9 @@ function escapesRoot(label: string, raw: string, root: string): KerfletError {
 }
 
 export async function loadConfig(configFlag?: string): Promise<ConfigLoadResult> {
-	const root = resolve(process.cwd());
+	const root = canonicalPath(resolve(process.cwd()));
 	const configPath = resolve(root, configFlag ?? "kerflet.config.ts");
-	if (!isInside(root, configPath)) {
+	if (!isInside(root, canonicalPath(configPath))) {
 		return { findings: [escapesRoot("--config", configFlag ?? "", root)] };
 	}
 	if (!existsSync(configPath)) {
@@ -97,7 +110,7 @@ export async function loadConfig(configFlag?: string): Promise<ConfigLoadResult>
 		["database", databasePath, databaseRaw],
 		["migrations", migrationsDir, fields.migrations ?? "./migrations"],
 	] as const) {
-		if (candidate !== ":memory:" && !isInside(root, candidate)) {
+		if (candidate !== ":memory:" && !isInside(root, canonicalPath(candidate))) {
 			return { findings: [escapesRoot(`field ${label}`, rawValue, root)] };
 		}
 	}

@@ -13,7 +13,7 @@ Gates, from earliest to latest:
 | Lint | The shipped ESLint preset | A standard rule flags the pattern |
 | Docs | `docs/llms.txt` | The guide shows the one right way; a test keeps it in sync with the exports |
 
-There are 38 entries. Every entry marked `v0.1` has a test in `tests/agent-bugs/` whose name carries the `F` id. The Lint and Docs entries wrap their lint fixture or docs sync check in such a test.
+There are 38 entries. Every entry marked `v0.1` has a test whose name carries the `F` id: most live in `tests/agent-bugs/`, while the Lint and Docs entries wrap their lint fixture or docs sync check in tests carrying `F13`, `F37`, and `F38`.
 
 ## Schema and types
 

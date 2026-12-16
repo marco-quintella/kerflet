@@ -11,7 +11,7 @@
 - Human output prints `ok  ...` on success and `error  CODE  message`, detail
   lines, `fix:`, `docs:` on findings.
 - `doctor --json` reports `node`, `nodeOk`, `configPath`, `schemaPath`,
-  `databasePath`, `databaseExists`, `migrationsDir`.
+  `databasePath`, `databaseExists`.
 
 ## How to get to it (user POV)
 

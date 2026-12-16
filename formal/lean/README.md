@@ -99,7 +99,7 @@ The timestamp range is the valid JavaScript `Date` range in milliseconds: `[-864
 `vectors.json` holds the shared examples. Its keys are:
 
 - `ident`: strings with a `valid` boolean. The file includes 12 cases: valid lowercase, underscore start and underscore-only, digits after the first character, camelCase after the first character, and invalid uppercase start, empty, leading digit, hyphen, and accented Unicode.
-- `whereGuard`: `{ "input": <where object>, "valid": <bool> }` entries, covering `{}`, `{"or": []}`, `{"or": [{"title": "x"}]}`, `{"title": "x"}`, and `{"or": [{}]}`.
+- `whereGuard`: `{ "input": <where object>, "valid": <bool> }` entries, covering `{}`, `{"or": []}`, `{"or": [{"title": "x"}]}`, `{"title": "x"}`, and `{"or": [{}]}`. `{}` and `{"or": []}` both encode to the same Lean `Where` record because the model has no presence bit for `or`; they remain separate TypeScript vectors with the same guard result and share one Lean example.
 - `updateGuard`: `{ "input": { "set": [...], "where": {...} }, "valid": <bool> }`, covering a non-empty and an empty `set`.
 - `boolean`: `{ "value": true|false, "encoded": 0|1 }`.
 - `timestamp`: `{ "ms": <integer>, "valid": <bool> }`, covering 0, both valid endpoints, and one millisecond past each endpoint.

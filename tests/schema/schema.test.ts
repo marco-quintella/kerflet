@@ -126,15 +126,15 @@ describe("schema", () => {
 
 	it("KRF1004 default does not match column type", () => {
 		const badText = table("a", { id: id.integer(), name: text().default(5 as unknown as string) });
-		expect(expectCode(() => defineSchema({ badText })).code).toBe("KRF1004");
+		expect(expectCode(() => defineSchema({ a: badText })).code).toBe("KRF1004");
 		const badEnum = table("b", { id: id.integer(), role: enumOf("admin", "member").default("owner" as "admin") });
-		expect(expectCode(() => defineSchema({ badEnum })).code).toBe("KRF1004");
+		expect(expectCode(() => defineSchema({ b: badEnum })).code).toBe("KRF1004");
 		const badInteger = table("c", { id: id.integer(), views: integer().default(1.5) });
-		expect(expectCode(() => defineSchema({ badInteger })).code).toBe("KRF1004");
+		expect(expectCode(() => defineSchema({ c: badInteger })).code).toBe("KRF1004");
 		const badTimestamp = table("d", { id: id.integer(), at: timestamp().default(new Date("nope")) });
-		expect(expectCode(() => defineSchema({ badTimestamp })).code).toBe("KRF1004");
+		expect(expectCode(() => defineSchema({ d: badTimestamp })).code).toBe("KRF1004");
 		const badJson = table("e", { id: id.integer(), meta: json(parseMeta).default({ tags: "no" } as unknown as { tags: string[] }) });
-		expect(expectCode(() => defineSchema({ badJson })).code).toBe("KRF1004");
+		expect(expectCode(() => defineSchema({ e: badJson })).code).toBe("KRF1004");
 	});
 
 	it("KRF1004 defaultNow on a non-timestamp column", () => {
@@ -148,13 +148,13 @@ describe("schema", () => {
 
 	it("KRF1005 table needs exactly one id column", () => {
 		const none = table("users", { email: text() });
-		expect(expectCode(() => defineSchema({ none })).code).toBe("KRF1005");
+		expect(expectCode(() => defineSchema({ users: none })).code).toBe("KRF1005");
 		const twice = table("users", { id: id.integer(), otherId: id.integer() });
-		expect(expectCode(() => defineSchema({ twice })).code).toBe("KRF1005");
+		expect(expectCode(() => defineSchema({ users: twice })).code).toBe("KRF1005");
 		const renamed = table("users", { userId: id.integer() });
-		expect(expectCode(() => defineSchema({ renamed })).code).toBe("KRF1005");
+		expect(expectCode(() => defineSchema({ users: renamed })).code).toBe("KRF1005");
 		const plainId = table("users", { id: integer() });
-		expect(expectCode(() => defineSchema({ plainId })).code).toBe("KRF1005");
+		expect(expectCode(() => defineSchema({ users: plainId })).code).toBe("KRF1005");
 	});
 
 	it("KRF1006 json column needs a parser", () => {
@@ -166,9 +166,9 @@ describe("schema", () => {
 		const badTable = table("Users", { id: id.integer() });
 		expect(expectCode(() => defineSchema({ badTable })).code).toBe("KRF1007");
 		const badColumn = table("users", { id: id.integer(), "user-name": text() });
-		expect(expectCode(() => defineSchema({ badColumn })).code).toBe("KRF1007");
+		expect(expectCode(() => defineSchema({ users: badColumn })).code).toBe("KRF1007");
 		const badIndex = table("users", { id: id.integer(), name: text() }, [index("Bad-Index", ["name"])]);
-		expect(expectCode(() => defineSchema({ badIndex })).code).toBe("KRF1007");
+		expect(expectCode(() => defineSchema({ users: badIndex })).code).toBe("KRF1007");
 	});
 
 	it("KRF1008 foreign key type mismatch", () => {
@@ -184,6 +184,44 @@ describe("schema", () => {
 			"id",
 			"displayName",
 			"createdAt",
+		]);
+	});
+
+	it("KRF1009 defineSchema key must equal the table name", () => {
+		const users = table("users", { id: id.integer(), name: text() });
+		const error = expectCode(() => defineSchema({ accounts: users }));
+		expect(error.code).toBe("KRF1009");
+		expect(error.detail.join(" ")).toContain("export key accounts");
+	});
+
+	it("KRF1010 index names must be unique across the schema", () => {
+		const users = table("users", { id: id.integer(), name: text() }, [index("dup_idx", ["name"])]);
+		const posts = table("posts", { id: id.integer(), title: text() }, [index("dup_idx", ["title"])]);
+		const error = expectCode(() => defineSchema({ users, posts }));
+		expect(error.code).toBe("KRF1010");
+		expect(error.detail.join(" ")).toContain("dup_idx");
+
+		const plain = table("plain", { id: id.integer(), slug: text().unique() });
+		const clash = table(
+			"clash",
+			{ id: id.integer(), slug: text() },
+			[index("plain_slug_key", ["slug"])],
+		);
+		expect(expectCode(() => defineSchema({ plain, clash })).code).toBe("KRF1010");
+	});
+
+	it("derives relation names from camelCase and snake_case foreign keys", () => {
+		const users = table("users", { id: id.integer(), name: text() });
+		const comments = table("comments", {
+			id: id.integer(),
+			author_id: integer().references("users"),
+			editorId: integer().nullable().references("users"),
+		});
+		const model = defineSchema({ users, comments }).model;
+		const fks = model.tables.get("comments")?.foreignKeys ?? [];
+		expect(fks.map((fk) => [fk.column, fk.relation, fk.inverse])).toEqual([
+			["author_id", "author", "comments"],
+			["editorId", "editor", "comments"],
 		]);
 	});
 });

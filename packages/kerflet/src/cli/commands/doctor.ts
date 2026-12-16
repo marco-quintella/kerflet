@@ -9,7 +9,7 @@ export function nodeIsSupported(version: string): boolean {
 	if (match === null) return false;
 	const major = Number(match[1]);
 	const minor = Number(match[2]);
-	return major > 22 || (major === 22 && minor >= 18);
+	return (major === 22 && minor >= 18) || major >= 24;
 }
 
 export async function execute(configFlag: string | undefined): Promise<CommandOutput> {

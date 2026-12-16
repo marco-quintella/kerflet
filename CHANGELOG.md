@@ -10,7 +10,7 @@ dependencies, ESM, Node 22.18 or newer.
 - Schema DSL (`kerflet/schema`): `defineSchema`, `table`, `id.integer`,
   `id.uuid`, `text`, `integer`, `real`, `boolean`, `timestamp`, `json(parser)`,
   `enumOf`, `index`, modifiers `.nullable()`, `.default()`, `.defaultNow()`,
-  `.unique()`, `.references()`. Schema errors `KRF1001` to `KRF1008`.
+  `.unique()`, `.references()`. Schema errors `KRF1001` to `KRF1010`.
 - Derived types with no generate step: `InferSelect`, `InferInsert`, `TableId`,
   `Client`, `QueryClient`, `RawQuery`, branded ids, at-least-one `where`,
   paging rules, non-filterable JSON columns, one-level `with`.
