@@ -79,7 +79,7 @@ type change     posts.views       integer -> text
 | Code | Message | Meaning | Fix |
 | --- | --- | --- | --- |
 | <a id="krf5001"></a>KRF5001 | config file not found | No `kerflet.config.ts` at the project root or at `--config`. | Create `kerflet.config.ts` or pass `--config <path>`. |
-| <a id="krf5002"></a>KRF5002 | config is invalid | A required field is missing or has the wrong type. | Fix the field named in `detail`. |
+| <a id="krf5002"></a>KRF5002 | config is invalid | A required field is missing, has the wrong type, or a path escapes the project root. | Fix the field named in detail; keep `--config` and config paths inside the directory you run Kerflet from. |
 | <a id="krf5003"></a>KRF5003 | database not reachable | The database file cannot be opened or created. | Check the `database` path and its directory permissions. |
 | <a id="krf5004"></a>KRF5004 | schema module failed to load | Importing the schema file threw. | Fix the error named in `detail`. |
 

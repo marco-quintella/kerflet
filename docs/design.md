@@ -253,7 +253,7 @@ export default defineConfig({
 });
 ```
 
-All three fields are optional paths with those defaults. A path is resolved from the config file directory.
+All three fields are optional paths with those defaults. A path is resolved from the config file directory. The config file passed with `--config` and all three resolved paths must stay inside the current working directory; a path that escapes it fails with `KRF5002` before the file is read or listed.
 
 | Command | Flags | Purpose |
 | --- | --- | --- |

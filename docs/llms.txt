@@ -51,7 +51,7 @@ const db = createClient({ schema, database: "./data/app.db" });
 
 ## Config entry point: kerflet/config
 
-Exports: defineConfig. In kerflet.config.ts: export default defineConfig({ schema, database, migrations }). Defaults: ./src/db/schema.ts, ./data/app.db, ./migrations, resolved from the config file directory.
+Exports: defineConfig. In kerflet.config.ts: export default defineConfig({ schema, database, migrations }). Defaults: ./src/db/schema.ts, ./data/app.db, ./migrations, resolved from the config file directory. The `--config` file and the resolved schema, database, and migrations paths must stay inside the current working directory; paths that escape it fail with KRF5002.
 
 ## Lint entry point: kerflet/lint
 

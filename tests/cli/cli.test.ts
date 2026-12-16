@@ -1,3 +1,5 @@
+import { mkdirSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { DEFAULT_SCHEMA, findCode, makeTempProject, parseEnvelope } from "../helpers.ts";
 
@@ -145,6 +147,40 @@ describe("cli contract", () => {
 			const result = project.cli(["migrate", "apply", "--json"]);
 			expect(result.status).toBe(1);
 			expect(findCode(parseEnvelope(result.stdout), "KRF5003").message).toBe("database not reachable");
+		} finally {
+			project.cleanup();
+		}
+	});
+
+	it("rejects a config or config field that escapes the project root (KRF5002)", () => {
+		const project = makeTempProject();
+		try {
+			for (const field of ["schema", "database", "migrations"] as const) {
+				project.writeConfig(
+					`import { defineConfig } from "kerflet/config";\n\nexport default defineConfig({ ${field}: "../outside" });\n`,
+				);
+				const result = project.cli(["check", "--json"]);
+				expect(result.status, field).toBe(1);
+				const finding = findCode(parseEnvelope(result.stdout), "KRF5002");
+				expect(finding.detail.join(" "), field).toContain(`field ${field} must stay inside the project root`);
+				expect(finding.hint).toContain("Keep --config");
+			}
+
+			project.writeConfig();
+			const escapesFlag = project.cli(["check", "--json", "--config", "../outside.config.ts"]);
+			expect(escapesFlag.status).toBe(1);
+			const flagFinding = findCode(parseEnvelope(escapesFlag.stdout), "KRF5002");
+			expect(flagFinding.detail.join(" ")).toContain("--config must stay inside the project root");
+
+			mkdirSync(join(project.dir, "config"));
+			writeFileSync(
+				join(project.dir, "config", "alt.config.ts"),
+				'import { defineConfig } from "kerflet/config";\n\nexport default defineConfig({\n	schema: "../src/db/schema.ts",\n	database: "../data/app.db",\n	migrations: "../migrations",\n});\n',
+				"utf8",
+			);
+			const nested = project.cli(["doctor", "--json", "--config", "config/alt.config.ts"]);
+			expect(nested.status).toBe(0);
+			expect(parseEnvelope(nested.stdout).ok).toBe(true);
 		} finally {
 			project.cleanup();
 		}

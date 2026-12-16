@@ -1,5 +1,5 @@
 import { existsSync } from "node:fs";
-import { dirname, resolve } from "node:path";
+import { dirname, isAbsolute, relative, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { fail, isKerfletError, type KerfletError } from "../errors.ts";
 import { nextImportStamp } from "../schema/import-stamp.ts";
@@ -18,11 +18,24 @@ export interface ConfigLoadResult {
 
 const KNOWN_FIELDS = ["schema", "database", "migrations"] as const;
 
+function isInside(root: string, candidate: string): boolean {
+	const rel = relative(root, candidate);
+	return rel === "" || (!rel.startsWith("..") && !isAbsolute(rel));
+}
+
+function escapesRoot(label: string, raw: string, root: string): KerfletError {
+	return fail("KRF5002", {
+		detail: [`${label} must stay inside the project root`, `root ${root}`, `received ${raw}`],
+		hint: "Keep --config and the schema, database, and migrations fields inside the directory you run kerflet from.",
+	});
+}
+
 export async function loadConfig(configFlag?: string): Promise<ConfigLoadResult> {
-	const configPath =
-		configFlag !== undefined
-			? resolve(process.cwd(), configFlag)
-			: resolve(process.cwd(), "kerflet.config.ts");
+	const root = resolve(process.cwd());
+	const configPath = resolve(root, configFlag ?? "kerflet.config.ts");
+	if (!isInside(root, configPath)) {
+		return { findings: [escapesRoot("--config", configFlag ?? "", root)] };
+	}
 	if (!existsSync(configPath)) {
 		return { findings: [fail("KRF5001", { detail: [configPath] })] };
 	}
@@ -75,14 +88,25 @@ export async function loadConfig(configFlag?: string): Promise<ConfigLoadResult>
 		fields[key] = value;
 	}
 	const dir = dirname(configPath);
+	const schemaPath = resolve(dir, fields.schema ?? "./src/db/schema.ts");
 	const databaseRaw = fields.database ?? "./data/app.db";
 	const databasePath = databaseRaw === ":memory:" ? ":memory:" : resolve(dir, databaseRaw);
+	const migrationsDir = resolve(dir, fields.migrations ?? "./migrations");
+	for (const [label, candidate, rawValue] of [
+		["schema", schemaPath, fields.schema ?? "./src/db/schema.ts"],
+		["database", databasePath, databaseRaw],
+		["migrations", migrationsDir, fields.migrations ?? "./migrations"],
+	] as const) {
+		if (candidate !== ":memory:" && !isInside(root, candidate)) {
+			return { findings: [escapesRoot(`field ${label}`, rawValue, root)] };
+		}
+	}
 	return {
 		resolved: {
 			configPath,
-			schemaPath: resolve(dir, fields.schema ?? "./src/db/schema.ts"),
+			schemaPath,
 			databasePath,
-			migrationsDir: resolve(dir, fields.migrations ?? "./migrations"),
+			migrationsDir,
 		},
 		findings: [],
 	};
