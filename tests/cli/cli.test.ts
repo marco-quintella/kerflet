@@ -87,10 +87,10 @@ describe("cli contract", () => {
 			);
 			const bad = project.cli(["check"]);
 			expect(bad.status).toBe(1);
-			expect(bad.stdout).toMatch(/^error {2}MTS3006 {2}database differs from schema\n/);
+			expect(bad.stdout).toMatch(/^error {2}KRF3006 {2}database differs from schema\n/);
 			expect(bad.stdout).toContain("  missing column  users.nickname");
-			expect(bad.stdout).toContain("  fix: mortise migrate create --name add-users-nickname\n");
-			expect(bad.stdout).toContain("  docs: https://github.com/marco-quintella/mortise/blob/main/docs/errors.md#mts3006\n");
+			expect(bad.stdout).toContain("  fix: kerflet migrate create --name add-users-nickname\n");
+			expect(bad.stdout).toContain("  docs: https://github.com/marco-quintella/kerflet/blob/main/docs/errors.md#krf3006\n");
 			expect(bad.stdout).not.toContain("ok  ");
 		} finally {
 			project.cleanup();
@@ -107,7 +107,7 @@ describe("cli contract", () => {
 			expect(envelope.info.node).toBe(process.version);
 			expect(envelope.info.nodeOk).toBe(true);
 			expect(envelope.info.databaseExists).toBe(true);
-			expect(String(envelope.info.configPath).endsWith("mortise.config.ts")).toBe(true);
+			expect(String(envelope.info.configPath).endsWith("kerflet.config.ts")).toBe(true);
 			expect(String(envelope.info.schemaPath).endsWith("schema.ts")).toBe(true);
 
 			const human = project.cli(["doctor"]);
@@ -138,23 +138,23 @@ describe("cli contract", () => {
 		}
 	});
 
-	it("exits 1 with a finding when the database cannot be opened (MTS5003)", () => {
+	it("exits 1 with a finding when the database cannot be opened (KRF5003)", () => {
 		const project = readyProject();
 		try {
-			project.writeConfig(`import { defineConfig } from "mortise-orm/config";\n\nexport default defineConfig({\n	schema: "./src/db/schema.ts",\n	database: "src",\n	migrations: "./migrations",\n});\n`);
+			project.writeConfig(`import { defineConfig } from "kerflet/config";\n\nexport default defineConfig({\n	schema: "./src/db/schema.ts",\n	database: "src",\n	migrations: "./migrations",\n});\n`);
 			const result = project.cli(["migrate", "apply", "--json"]);
 			expect(result.status).toBe(1);
-			expect(findCode(parseEnvelope(result.stdout), "MTS5003").message).toBe("database not reachable");
+			expect(findCode(parseEnvelope(result.stdout), "KRF5003").message).toBe("database not reachable");
 		} finally {
 			project.cleanup();
 		}
 	});
 
-	it("every command exits 1 with an MTS finding and a hint on a broken config", () => {
+	it("every command exits 1 with an KRF finding and a hint on a broken config", () => {
 		const project = readyProject();
 		try {
 			project.writeConfig(
-				'import { defineConfig } from "mortise-orm/config";\n\nexport default defineConfig({ schema: 42 } as never);\n',
+				'import { defineConfig } from "kerflet/config";\n\nexport default defineConfig({ schema: 42 } as never);\n',
 			);
 			const commands: string[][] = [
 				["check"],
@@ -166,7 +166,7 @@ describe("cli contract", () => {
 			for (const args of commands) {
 				const result = project.cli([...args, "--json"]);
 				expect(result.status, args.join(" ")).toBe(1);
-				const finding = findCode(parseEnvelope(result.stdout), "MTS5002");
+				const finding = findCode(parseEnvelope(result.stdout), "KRF5002");
 				expect(finding.hint, args.join(" ")).toBe("Fix the field named in detail.");
 			}
 		} finally {

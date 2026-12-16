@@ -1,9 +1,9 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { decodeBooleanNumber, decodeTimestampValue, encodeBoolean } from "../../packages/mortise/src/codec/kinds.ts";
-import { hasAnyCondition } from "../../packages/mortise/src/query/compile.ts";
-import { isValidIdentifier } from "../../packages/mortise/src/schema/ident.ts";
+import { decodeBooleanNumber, decodeTimestampValue, encodeBoolean } from "../../packages/kerflet/src/codec/kinds.ts";
+import { hasAnyCondition } from "../../packages/kerflet/src/query/compile.ts";
+import { isValidIdentifier } from "../../packages/kerflet/src/schema/ident.ts";
 import { REPO_ROOT } from "../helpers.ts";
 
 interface IdentVector {

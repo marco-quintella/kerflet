@@ -1,8 +1,8 @@
-# Mortise formal model (Lean 4)
+# Kerflet formal model (Lean 4)
 
-This directory holds a small, hand-written Lean 4 model of three pure rules in Mortise: identifier validity, the `where` and update guards, and the boolean and timestamp codecs. It proves that those rules reject the inputs the design says they must reject. It also holds conformance vectors shared with the TypeScript test suite.
+This directory holds a small, hand-written Lean 4 model of three pure rules in Kerflet: identifier validity, the `where` and update guards, and the boolean and timestamp codecs. It proves that those rules reject the inputs the design says they must reject. It also holds conformance vectors shared with the TypeScript test suite.
 
-The model is written by hand to mirror the rules in `docs/design.md` and in `packages/mortise/src`. It is not extracted from the TypeScript code, and no build step connects the two. The conformance vectors and the shared cases in `Mortise/Vectors.lean` are what keep the model and the TypeScript implementation pointed at the same examples.
+The model is written by hand to mirror the rules in `docs/design.md` and in `packages/kerflet/src`. It is not extracted from the TypeScript code, and no build step connects the two. The conformance vectors and the shared cases in `Kerflet/Vectors.lean` are what keep the model and the TypeScript implementation pointed at the same examples.
 
 ## Toolchain and how to run
 
@@ -24,19 +24,19 @@ The Lean toolchain file pins `leanprover/lean4:v4.37.0`, so elan fetches that ex
 
 ## Files
 
-- `lakefile.toml`: Lake package `mortise_formal`, library `Mortise` with root `Mortise`.
+- `lakefile.toml`: Lake package `kerflet_formal`, library `Kerflet` with root `Kerflet`.
 - `lean-toolchain`: pinned Lean version.
-- `Mortise.lean`: imports the four modules below.
-- `Mortise/Ident.lean`: identifier rule and SQL quoting model.
-- `Mortise/Guards.lean`: `where`, update, and delete guards plus `compileUpdate` and `compileDelete`.
-- `Mortise/Codec.lean`: boolean and timestamp codecs.
-- `Mortise/Vectors.lean`: `by decide` checks for every entry in `vectors.json`.
+- `Kerflet.lean`: imports the four modules below.
+- `Kerflet/Ident.lean`: identifier rule and SQL quoting model.
+- `Kerflet/Guards.lean`: `where`, update, and delete guards plus `compileUpdate` and `compileDelete`.
+- `Kerflet/Codec.lean`: boolean and timestamp codecs.
+- `Kerflet/Vectors.lean`: `by decide` checks for every entry in `vectors.json`.
 - `vectors.json`: the same vectors in JSON for the TypeScript tests to replay against the real functions.
 - `.gitignore`: ignores `.lake/`.
 
 ## What is proved
 
-### Identifiers (`Mortise/Ident.lean`)
+### Identifiers (`Kerflet/Ident.lean`)
 
 | Theorem | What it says in plain words | Harm it prevents |
 | --- | --- | --- |
@@ -49,7 +49,7 @@ The Lean toolchain file pins `leanprover/lean4:v4.37.0`, so elan fetches that ex
 | `countQuote_quoteCodepoints` | Wrapping any list in double quotes adds exactly two quote code points, one at each end. | The quoting model itself does not add hidden quotes. |
 | `countQuote_quoteCodepoints_valid` | Quoting a valid identifier yields a code point list with exactly two double quotes in total. | A quoted identifier has exactly the opening and closing quote and no extra quote from the name, so the SQL compiler's quoting cannot be escaped. |
 
-### Guards and compilation (`Mortise/Guards.lean`)
+### Guards and compilation (`Kerflet/Guards.lean`)
 
 The field that mirrors the TypeScript `where` property is called `whereCond` in Lean because `where` is a reserved keyword in Lean. The structure `Where` has `cols : List String` for direct column keys and `ors : List Cond` for `or` groups. `Cond` is either a column comparison with an abstract value or a nested `or` list.
 
@@ -57,15 +57,15 @@ The field that mirrors the TypeScript `where` property is called `whereCond` in 
 | --- | --- | --- |
 | `guard_true_of_compileUpdate_some` | If `compileUpdate` returns a plan, the update guard was true. | Helper used by the next two theorems; no separate harm. |
 | `guard_true_of_compileDelete_some` | If `compileDelete` returns a plan, the delete guard was true. | Helper used by the delete theorem; no separate harm. |
-| `compileUpdate_some_where` | Every successful update compilation had a well-formed `where`: at least one column key, or a non-empty `or` list whose entries are all well-formed. | Prevents an update plan with a missing or empty condition from being produced, which would mean an unbounded update (`MTS4001`). |
-| `compileUpdate_some_set` | Every successful update compilation had a non-empty list of columns to set. | Prevents an update plan that sets nothing (`MTS4006`). |
-| `compileDelete_some_where` | Every successful delete compilation had a well-formed `where`. | Prevents a delete plan with a missing or empty condition, which would mean an unbounded delete (`MTS4001`). |
+| `compileUpdate_some_where` | Every successful update compilation had a well-formed `where`: at least one column key, or a non-empty `or` list whose entries are all well-formed. | Prevents an update plan with a missing or empty condition from being produced, which would mean an unbounded update (`KRF4001`). |
+| `compileUpdate_some_set` | Every successful update compilation had a non-empty list of columns to set. | Prevents an update plan that sets nothing (`KRF4006`). |
+| `compileDelete_some_where` | Every successful delete compilation had a well-formed `where`. | Prevents a delete plan with a missing or empty condition, which would mean an unbounded delete (`KRF4001`). |
 | `compileUpdate_none_of_where_not_wellFormed` | An update whose `where` is not well formed is rejected (`none`). | Makes rejection the only outcome for malformed update guards. |
 | `compileDelete_none_of_where_not_wellFormed` | A delete whose `where` is not well formed is rejected (`none`). | Makes rejection the only outcome for malformed delete guards. |
 | `compileUpdate_empty_where` | The concrete update `{ setCols := ["name"], where := emptyWhere }` compiles to `none`. | A concrete rejection case: a non-empty `set` does not excuse an empty `where`. |
 | `compileDelete_empty_where` | A delete with an empty `where` compiles to `none`. | A concrete rejection case for deletes. |
 
-### Codecs (`Mortise/Codec.lean`)
+### Codecs (`Kerflet/Codec.lean`)
 
 | Theorem | What it says in plain words | Harm it prevents |
 | --- | --- | --- |
@@ -104,9 +104,9 @@ The timestamp range is the valid JavaScript `Date` range in milliseconds: `[-864
 - `boolean`: `{ "value": true|false, "encoded": 0|1 }`.
 - `timestamp`: `{ "ms": <integer>, "valid": <bool> }`, covering 0, both valid endpoints, and one millisecond past each endpoint.
 
-`Mortise/Vectors.lean` checks the same cases with `example ... := by decide`. Identifier vectors are written there as explicit code point lists, because Lean's `String` reduction is not needed for these checks; for example `"users"` is `[117, 115, 101, 114, 115]` and `"café"` is `[99, 97, 102, 233]`. The where and update vectors are checked both through `Where.wellFormed` and through `compileDelete` or `compileUpdate`. Values inside comparison conditions are placeholders because the guard only looks at keys and shapes.
+`Kerflet/Vectors.lean` checks the same cases with `example ... := by decide`. Identifier vectors are written there as explicit code point lists, because Lean's `String` reduction is not needed for these checks; for example `"users"` is `[117, 115, 101, 114, 115]` and `"café"` is `[99, 97, 102, 233]`. The where and update vectors are checked both through `Where.wellFormed` and through `compileDelete` or `compileUpdate`. Values inside comparison conditions are placeholders because the guard only looks at keys and shapes.
 
-The two files stay aligned by discipline, not by a generator. If a vector is added or changed, change both `vectors.json` and `Mortise/Vectors.lean`, and replay `vectors.json` in the TypeScript tests against the real functions.
+The two files stay aligned by discipline, not by a generator. If a vector is added or changed, change both `vectors.json` and `Kerflet/Vectors.lean`, and replay `vectors.json` in the TypeScript tests against the real functions.
 
 ## What would need a new proof
 

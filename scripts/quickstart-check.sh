@@ -6,9 +6,9 @@ set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
 if ROOT_NATIVE="$(cd "$ROOT" && pwd -W 2>/dev/null)"; then :; else ROOT_NATIVE="$ROOT"; fi
-CLI="$ROOT_NATIVE/packages/mortise/dist/cli/main.js"
+CLI="$ROOT_NATIVE/packages/kerflet/dist/cli/main.js"
 
-if [ ! -f "$ROOT/packages/mortise/dist/cli/main.js" ]; then
+if [ ! -f "$ROOT/packages/kerflet/dist/cli/main.js" ]; then
     echo "quickstart-check: build first (pnpm build)" >&2
     exit 1
 fi
@@ -22,7 +22,7 @@ trap cleanup EXIT
 mkdir -p "$WORK_DIR/src/db" "$WORK_DIR/migrations"
 cp "$ROOT/examples/todo-sqlite/src/db/schema.ts" "$WORK_DIR/src/db/schema.ts"
 cp "$ROOT/examples/todo-sqlite/src/script.ts" "$WORK_DIR/src/script.ts"
-cp "$ROOT/examples/todo-sqlite/mortise.config.ts" "$WORK_DIR/mortise.config.ts"
+cp "$ROOT/examples/todo-sqlite/kerflet.config.ts" "$WORK_DIR/kerflet.config.ts"
 
 cd "$WORK_DIR"
 

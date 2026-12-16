@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
-import { runCheck } from "../../packages/mortise/src/check/run-check.ts";
-import { openSqliteDriver } from "../../packages/mortise/src/sqlite/driver.ts";
+import { runCheck } from "../../packages/kerflet/src/check/run-check.ts";
+import { openSqliteDriver } from "../../packages/kerflet/src/sqlite/driver.ts";
 import { CLI_PATH, DEFAULT_SCHEMA, findCode, makeTempProject, parseEnvelope } from "../helpers.ts";
 
 function projectWithMigrations(): ReturnType<typeof makeTempProject> {
@@ -14,7 +14,7 @@ function projectWithMigrations(): ReturnType<typeof makeTempProject> {
 	return project;
 }
 
-describe("mortise check", () => {
+describe("kerflet check", () => {
 	it("returns ok and full info on a clean project", async () => {
 		const project = projectWithMigrations();
 		try {
@@ -45,7 +45,7 @@ describe("mortise check", () => {
 		}
 	});
 
-	it("reports a schema edit without a migration with MTS3006 and a runnable hint (F25)", () => {
+	it("reports a schema edit without a migration with KRF3006 and a runnable hint (F25)", () => {
 		const project = projectWithMigrations();
 		try {
 			project.writeSchema(
@@ -53,13 +53,13 @@ describe("mortise check", () => {
 			);
 			const result = project.cli(["check", "--json"]);
 			expect(result.status).toBe(1);
-			const finding = findCode(parseEnvelope(result.stdout), "MTS3006");
+			const finding = findCode(parseEnvelope(result.stdout), "KRF3006");
 			expect(finding.detail).toEqual(["missing column  users.nickname    (text, nullable)"]);
-			expect(finding.hint).toBe("mortise migrate create --name add-users-nickname");
-			expect(finding.docs).toContain("#mts3006");
+			expect(finding.hint).toBe("kerflet migrate create --name add-users-nickname");
+			expect(finding.docs).toContain("#krf3006");
 
 			// run the hint command, apply, and confirm the next check passes
-			const hintArgs = finding.hint.replace(/^mortise\s+/, "").split(/\s+/);
+			const hintArgs = finding.hint.replace(/^kerflet\s+/, "").split(/\s+/);
 			expect(project.cli([...hintArgs, "--json"]).status).toBe(0);
 			expect(project.cli(["migrate", "apply", "--json"]).status).toBe(0);
 			const fixed = project.cli(["check", "--json"]);
@@ -70,7 +70,7 @@ describe("mortise check", () => {
 		}
 	});
 
-	it("reports pending migrations with MTS3004 (F33) and lets --offline skip them", () => {
+	it("reports pending migrations with KRF3004 (F33) and lets --offline skip them", () => {
 		const project = projectWithMigrations();
 		try {
 			project.writeSchema(
@@ -80,9 +80,9 @@ describe("mortise check", () => {
 			const check = project.cli(["check", "--json"]);
 			expect(check.status).toBe(1);
 			const envelope = parseEnvelope(check.stdout);
-			const pending = findCode(envelope, "MTS3004");
+			const pending = findCode(envelope, "KRF3004");
 			expect(pending.detail).toEqual(["pending 0002_add-nickname"]);
-			expect(pending.hint).toBe("mortise migrate apply");
+			expect(pending.hint).toBe("kerflet migrate apply");
 
 			const offline = project.cli(["check", "--offline", "--json"]);
 			expect(offline.status).toBe(0);
@@ -95,7 +95,7 @@ describe("mortise check", () => {
 		}
 	});
 
-	it("reports an edited applied migration with MTS3002 (F26)", () => {
+	it("reports an edited applied migration with KRF3002 (F26)", () => {
 		const project = projectWithMigrations();
 		try {
 			const before = project.cli(["check", "--json"]);
@@ -107,7 +107,7 @@ describe("mortise check", () => {
 			project.writeMigration("0001_init.sql", `${sql}\n-- edited\n`);
 			const check = project.cli(["check", "--json"]);
 			expect(check.status).toBe(1);
-			const finding = findCode(parseEnvelope(check.stdout), "MTS3002");
+			const finding = findCode(parseEnvelope(check.stdout), "KRF3002");
 			expect(finding.file).toBe("0001_init.sql");
 			expect(finding.hint).toContain("Restore the file");
 		} finally {
@@ -115,24 +115,24 @@ describe("mortise check", () => {
 		}
 	});
 
-	it("reports numbering gaps with MTS3001 (F27)", () => {
+	it("reports numbering gaps with KRF3001 (F27)", () => {
 		const project = projectWithMigrations();
 		try {
 			project.writeMigration("0003_gap.sql", 'CREATE TABLE "extra" ("id" INTEGER PRIMARY KEY);');
 			const result = project.cli(["check", "--json"]);
 			expect(result.status).toBe(1);
-			const finding = findCode(parseEnvelope(result.stdout), "MTS3001");
+			const finding = findCode(parseEnvelope(result.stdout), "KRF3001");
 			expect(finding.detail.join(" ")).toContain("expected 0002, found 0003");
 		} finally {
 			project.cleanup();
 		}
 	});
 
-	it("reports a database ahead of the repo with MTS3003 (F28)", () => {
+	it("reports a database ahead of the repo with KRF3003 (F28)", () => {
 		const project = projectWithMigrations();
 		try {
 			const driver = openSqliteDriver(project.databasePath);
-			driver.run("INSERT INTO _mortise_migrations (version, name, checksum, applied_at) VALUES (?, ?, ?, ?)", [
+			driver.run("INSERT INTO _kerflet_migrations (version, name, checksum, applied_at) VALUES (?, ?, ?, ?)", [
 				7,
 				"ghost",
 				"deadbeef",
@@ -141,43 +141,43 @@ describe("mortise check", () => {
 			driver.close();
 			const result = project.cli(["check", "--json"]);
 			expect(result.status).toBe(1);
-			const finding = findCode(parseEnvelope(result.stdout), "MTS3003");
+			const finding = findCode(parseEnvelope(result.stdout), "KRF3003");
 			expect(finding.detail.join(" ")).toContain("ghost");
 		} finally {
 			project.cleanup();
 		}
 	});
 
-	it("reports a hand-edited database with MTS3006 (F34)", () => {
+	it("reports a hand-edited database with KRF3006 (F34)", () => {
 		const project = projectWithMigrations();
 		try {
 			const driver = openSqliteDriver(project.databasePath);
-			driver.exec('ALTER TABLE "users" ADD COLUMN "legacy" MORTISE_INT;');
+			driver.exec('ALTER TABLE "users" ADD COLUMN "legacy" KERFLET_INT;');
 			driver.close();
 			const result = project.cli(["check", "--json"]);
 			expect(result.status).toBe(1);
 			const envelope = parseEnvelope(result.stdout);
-			const finding = findCode(envelope, "MTS3006");
+			const finding = findCode(envelope, "KRF3006");
 			expect(finding.file).toBe(project.databasePath);
 			expect(finding.detail.join("\n")).toContain("extra column    users.legacy");
-			expect(envelope.findings.some((item) => item.code === "MTS3006" && item.detail.join(" ").includes("missing"))).toBe(false);
+			expect(envelope.findings.some((item) => item.code === "KRF3006" && item.detail.join(" ").includes("missing"))).toBe(false);
 		} finally {
 			project.cleanup();
 		}
 	});
 
-	it("maps schema errors to MTS1xxx findings and bad schema files to MTS5004", () => {
-		const project = makeTempProject({ schema: 'import { defineSchema, table, text } from "mortise-orm/schema";\nexport default defineSchema({ users: table("users", { email: text() }) });\n' });
+	it("maps schema errors to KRF1xxx findings and bad schema files to KRF5004", () => {
+		const project = makeTempProject({ schema: 'import { defineSchema, table, text } from "kerflet/schema";\nexport default defineSchema({ users: table("users", { email: text() }) });\n' });
 		try {
 			const result = project.cli(["check", "--json"]);
 			expect(result.status).toBe(1);
-			const finding = findCode(parseEnvelope(result.stdout), "MTS1005");
+			const finding = findCode(parseEnvelope(result.stdout), "KRF1005");
 			expect(finding.hint).toBe("Add id: id.integer() or id: id.uuid().");
 
 			project.writeSchema("export default {");
 			const broken = project.cli(["check", "--json"]);
 			expect(broken.status).toBe(1);
-			expect(findCode(parseEnvelope(broken.stdout), "MTS5004").message).toBe(
+			expect(findCode(parseEnvelope(broken.stdout), "KRF5004").message).toBe(
 				"schema module failed to load",
 			);
 		} finally {
@@ -185,7 +185,7 @@ describe("mortise check", () => {
 		}
 	});
 
-	it("reports config errors with MTS5001 and MTS5002", () => {
+	it("reports config errors with KRF5001 and KRF5002", () => {
 		const project = makeTempProject();
 		try {
 			const missingResult = spawnSync(process.execPath, [CLI_PATH, "check", "--json", "--config", "missing.config.ts"], {
@@ -194,17 +194,17 @@ describe("mortise check", () => {
 			});
 			const missing = { status: missingResult.status ?? -1, stdout: missingResult.stdout ?? "" };
 			expect(missing.status).toBe(1);
-			expect(findCode(parseEnvelope(missing.stdout), "MTS5001").hint).toContain("mortise.config.ts");
+			expect(findCode(parseEnvelope(missing.stdout), "KRF5001").hint).toContain("kerflet.config.ts");
 
-			project.writeConfig('import { defineConfig } from "mortise-orm/config";\nexport default defineConfig({ bogus: 1 } as never);\n');
+			project.writeConfig('import { defineConfig } from "kerflet/config";\nexport default defineConfig({ bogus: 1 } as never);\n');
 			const unknownField = project.cli(["check", "--json"]);
 			expect(unknownField.status).toBe(1);
-			expect(findCode(parseEnvelope(unknownField.stdout), "MTS5002").detail.join(" ")).toContain("bogus");
+			expect(findCode(parseEnvelope(unknownField.stdout), "KRF5002").detail.join(" ")).toContain("bogus");
 
-			project.writeConfig('import { defineConfig } from "mortise-orm/config";\nexport default defineConfig({ schema: 42 } as never);\n');
+			project.writeConfig('import { defineConfig } from "kerflet/config";\nexport default defineConfig({ schema: 42 } as never);\n');
 			const badType = project.cli(["check", "--json"]);
 			expect(badType.status).toBe(1);
-			expect(findCode(parseEnvelope(badType.stdout), "MTS5002").detail.join(" ")).toContain("schema");
+			expect(findCode(parseEnvelope(badType.stdout), "KRF5002").detail.join(" ")).toContain("schema");
 		} finally {
 			project.cleanup();
 		}

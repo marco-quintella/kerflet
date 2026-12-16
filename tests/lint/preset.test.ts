@@ -1,7 +1,7 @@
 import { ESLint } from "eslint";
 import { join } from "node:path";
 import { beforeAll, describe, expect, it } from "vitest";
-import preset from "../../packages/mortise/src/lint/eslint-preset.ts";
+import preset from "../../packages/kerflet/src/lint/eslint-preset.ts";
 import { REPO_ROOT } from "../helpers.ts";
 
 const fixturesDir = join(REPO_ROOT, "tests", "lint-fixtures");

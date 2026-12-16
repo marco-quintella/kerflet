@@ -2,19 +2,19 @@ import { spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { diffModels } from "../packages/mortise/src/migrate/diff.ts";
-import { emitMigrationSql } from "../packages/mortise/src/migrate/emit.ts";
-import { emptySchemaModel, type SchemaModel } from "../packages/mortise/src/schema/model.ts";
-import { openSqliteDriver, type Driver } from "../packages/mortise/src/sqlite/driver.ts";
-import type { Schema } from "../packages/mortise/src/schema/define.ts";
+import { diffModels } from "../packages/kerflet/src/migrate/diff.ts";
+import { emitMigrationSql } from "../packages/kerflet/src/migrate/emit.ts";
+import { emptySchemaModel, type SchemaModel } from "../packages/kerflet/src/schema/model.ts";
+import { openSqliteDriver, type Driver } from "../packages/kerflet/src/sqlite/driver.ts";
+import type { Schema } from "../packages/kerflet/src/schema/define.ts";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 export const REPO_ROOT = resolve(HERE, "..");
 export const EXAMPLE_DIR = join(REPO_ROOT, "examples", "todo-sqlite");
-export const CLI_PATH = join(REPO_ROOT, "packages", "mortise", "dist", "cli", "main.js");
+export const CLI_PATH = join(REPO_ROOT, "packages", "kerflet", "dist", "cli", "main.js");
 const TEMP_ROOT = join(EXAMPLE_DIR, "data");
 
-export const DEFAULT_SCHEMA = `import { boolean, defineSchema, enumOf, id, index, integer, json, table, text, timestamp } from "mortise-orm/schema";
+export const DEFAULT_SCHEMA = `import { boolean, defineSchema, enumOf, id, index, integer, json, table, text, timestamp } from "kerflet/schema";
 
 interface PostMeta {
 	tags: string[];
@@ -53,7 +53,7 @@ export const posts = table(
 export default defineSchema({ users, posts });
 `;
 
-export const DEFAULT_CONFIG = `import { defineConfig } from "mortise-orm/config";
+export const DEFAULT_CONFIG = `import { defineConfig } from "kerflet/config";
 
 export default defineConfig({
 	schema: "./src/db/schema.ts",
@@ -87,7 +87,7 @@ export function makeTempProject(
 	mkdirSync(TEMP_ROOT, { recursive: true });
 	const dir = mkdtempSync(join(TEMP_ROOT, "tmp-"));
 	const schemaPath = join(dir, "src", "db", "schema.ts");
-	const configPath = join(dir, "mortise.config.ts");
+	const configPath = join(dir, "kerflet.config.ts");
 	const migrationsDir = join(dir, "migrations");
 	const databasePath = join(dir, "data", "app.db");
 	mkdirSync(dirname(schemaPath), { recursive: true });

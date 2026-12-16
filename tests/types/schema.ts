@@ -1,4 +1,4 @@
-import { createClient } from "mortise-orm";
+import { createClient } from "kerflet";
 import {
 	boolean,
 	defineSchema,
@@ -10,7 +10,7 @@ import {
 	table,
 	text,
 	timestamp,
-} from "mortise-orm/schema";
+} from "kerflet/schema";
 
 export interface PostMeta {
 	tags: string[];

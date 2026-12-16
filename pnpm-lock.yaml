@@ -26,11 +26,11 @@ importers:
 
   examples/todo-sqlite:
     dependencies:
-      mortise-orm:
+      kerflet:
         specifier: workspace:*
-        version: link:../../packages/mortise
+        version: link:../../packages/kerflet
 
-  packages/mortise:
+  packages/kerflet:
     dependencies:
       typescript-eslint:
         specifier: '>=8.0.0'

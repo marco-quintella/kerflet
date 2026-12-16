@@ -2,14 +2,14 @@ import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { DEFAULT_HINTS, ERROR_MESSAGES } from "../packages/mortise/src/errors.ts";
-import * as clientEntry from "../packages/mortise/src/index.ts";
-import * as schemaEntry from "../packages/mortise/src/schema/index.ts";
-import * as configEntry from "../packages/mortise/src/config/define.ts";
+import { DEFAULT_HINTS, ERROR_MESSAGES } from "../packages/kerflet/src/errors.ts";
+import * as clientEntry from "../packages/kerflet/src/index.ts";
+import * as schemaEntry from "../packages/kerflet/src/schema/index.ts";
+import * as configEntry from "../packages/kerflet/src/config/define.ts";
 
 const ROOT = resolve(fileURLToPath(new URL(".", import.meta.url)), "..");
-const CLI = join(ROOT, "packages", "mortise", "dist", "cli", "main.js");
-const SCHEMA_SOURCE = `import { defineSchema, id, index, integer, table, text, timestamp } from "mortise-orm/schema";
+const CLI = join(ROOT, "packages", "kerflet", "dist", "cli", "main.js");
+const SCHEMA_SOURCE = `import { defineSchema, id, index, integer, table, text, timestamp } from "kerflet/schema";
 
 export const users = table("users", {
 \tid: id.integer(),
@@ -20,7 +20,7 @@ export const users = table("users", {
 
 export default defineSchema({ users });
 `;
-const CONFIG_SOURCE = `import { defineConfig } from "mortise-orm/config";
+const CONFIG_SOURCE = `import { defineConfig } from "kerflet/config";
 
 export default defineConfig({
 \tschema: "./src/db/schema.ts",
@@ -76,7 +76,7 @@ function guardA3(): void {
 
 function guardA4(): void {
 	const doc = read("docs/errors.md");
-	const codes = [...doc.matchAll(/<a id="(mts\d{4})"><\/a>(MTS\d{4})/g)].map((match) => match[2] as string);
+	const codes = [...doc.matchAll(/<a id="(krf\d{4})"><\/a>(KRF\d{4})/g)].map((match) => match[2] as string);
 	const testText = listTestFiles("tests").map((file) => read(file)).join("\n");
 	const missing = codes.filter((code) => !testText.includes(`"${code}"`));
 	const hintsOk = (Object.keys(ERROR_MESSAGES) as Array<keyof typeof ERROR_MESSAGES>).every(
@@ -85,8 +85,8 @@ function guardA4(): void {
 	const cliTests = read("tests/cli/cli.test.ts");
 	const cliOk =
 		cliTests.includes("exits 2 on bad usage") &&
-		cliTests.includes("every command exits 1 with an MTS finding") &&
-		cliTests.includes("MTS5002");
+		cliTests.includes("every command exits 1 with an KRF finding") &&
+		cliTests.includes("KRF5002");
 	check(
 		"A4 error codes tested with hints and CLI exit codes",
 		codes.length === Object.keys(ERROR_MESSAGES).length && missing.length === 0 && hintsOk && cliOk,
@@ -104,7 +104,7 @@ function guardA5(): void {
 			mkdirSync(join(dir, "src", "db"), { recursive: true });
 			mkdirSync(join(dir, "migrations"), { recursive: true });
 			writeFileSync(join(dir, "src", "db", "schema.ts"), SCHEMA_SOURCE, "utf8");
-			writeFileSync(join(dir, "mortise.config.ts"), CONFIG_SOURCE, "utf8");
+			writeFileSync(join(dir, "kerflet.config.ts"), CONFIG_SOURCE, "utf8");
 		};
 		prepare(dirA);
 		prepare(dirB);
@@ -119,17 +119,17 @@ function guardA5(): void {
 			identical = firstA.status === 0 && firstB.status === 0 && readFileSync(fileA).equals(readFileSync(fileB));
 		}
 		const secondA = run(dirA, ["migrate", "create", "--name", "again", "--json"]);
-		let mts3007 = false;
+		let krf3007 = false;
 		try {
 			const envelope = JSON.parse(secondA.stdout) as { findings: Array<{ code: string }> };
-			mts3007 = envelope.findings.some((finding) => finding.code === "MTS3007");
+			krf3007 = envelope.findings.some((finding) => finding.code === "KRF3007");
 		} catch {
-			mts3007 = false;
+			krf3007 = false;
 		}
 		check(
 			"A5 migrate create determinism",
-			identical && secondA.status === 1 && mts3007,
-			`identical=${identical}, secondStatus=${secondA.status}, mts3007=${mts3007}`,
+			identical && secondA.status === 1 && krf3007,
+			`identical=${identical}, secondStatus=${secondA.status}, krf3007=${krf3007}`,
 		);
 	} finally {
 		rmSync(dirA, { recursive: true, force: true });
@@ -138,7 +138,7 @@ function guardA5(): void {
 }
 
 function guardA6(): void {
-	const pkg = JSON.parse(read("packages/mortise/package.json")) as { dependencies?: Record<string, string> };
+	const pkg = JSON.parse(read("packages/kerflet/package.json")) as { dependencies?: Record<string, string> };
 	const deps = pkg.dependencies ?? {};
 	check("A6 zero runtime dependencies", Object.keys(deps).length === 0, `dependencies=${JSON.stringify(deps)}`);
 }
@@ -154,7 +154,7 @@ function guardA7(): void {
 	const mentions = (text: string, name: string): boolean =>
 		new RegExp(`(^|[^A-Za-z0-9_])${name}([^A-Za-z0-9_]|$)`, "m").test(text);
 	const missingExports = names.filter((name) => !mentions(llms, name));
-	const docCodes = new Set([...errorsDoc.matchAll(/<a id="mts\d{4}"><\/a>(MTS\d{4})/g)].map((match) => match[1] as string));
+	const docCodes = new Set([...errorsDoc.matchAll(/<a id="krf\d{4}"><\/a>(KRF\d{4})/g)].map((match) => match[1] as string));
 	const missingCodes = Object.keys(ERROR_MESSAGES).filter((code) => !docCodes.has(code));
 	const extraCodes = [...docCodes].filter((code) => !(code in ERROR_MESSAGES));
 	check(
@@ -166,7 +166,7 @@ function guardA7(): void {
 
 console.log("verify-v0.1: A2, A3, A4, A5, A6, A7");
 if (!existsSync(CLI)) {
-	console.log("FAIL  build: packages/mortise/dist/cli/main.js is missing; run pnpm build first");
+	console.log("FAIL  build: packages/kerflet/dist/cli/main.js is missing; run pnpm build first");
 	process.exit(1);
 }
 guardA2();

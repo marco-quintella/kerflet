@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { MortiseError } from "../../packages/mortise/src/errors.ts";
+import { KerfletError } from "../../packages/kerflet/src/errors.ts";
 import {
 	buildCondition,
 	buildOrderBy,
@@ -7,9 +7,9 @@ import {
 	hasAnyCondition,
 	quoteIdent,
 	validatePaging,
-} from "../../packages/mortise/src/query/compile.ts";
-import type { QueryPlan } from "../../packages/mortise/src/query/plan.ts";
-import { boolean, defineSchema, enumOf, id, index, integer, table, text, timestamp } from "../../packages/mortise/src/schema/index.ts";
+} from "../../packages/kerflet/src/query/compile.ts";
+import type { QueryPlan } from "../../packages/kerflet/src/query/plan.ts";
+import { boolean, defineSchema, enumOf, id, index, integer, table, text, timestamp } from "../../packages/kerflet/src/schema/index.ts";
 
 const model = defineSchema({
 	users: table("users", {
@@ -40,13 +40,13 @@ function codeOf(fn: () => unknown): string {
 	try {
 		fn();
 	} catch (error) {
-		if (error instanceof MortiseError) {
+		if (error instanceof KerfletError) {
 			expect(error.hint).not.toBe("");
 			return error.code;
 		}
 		throw error;
 	}
-	throw new Error("expected MortiseError");
+	throw new Error("expected KerfletError");
 }
 
 describe("sql compiler", () => {
@@ -193,7 +193,7 @@ describe("sql compiler", () => {
 					model,
 				),
 			),
-		).toBe("MTS4001");
+		).toBe("KRF4001");
 		expect(
 			codeOf(() =>
 				compileSqlite(
@@ -201,7 +201,7 @@ describe("sql compiler", () => {
 					model,
 				),
 			),
-		).toBe("MTS4001");
+		).toBe("KRF4001");
 		expect(
 			codeOf(() =>
 				compileSqlite(
@@ -214,7 +214,7 @@ describe("sql compiler", () => {
 					model,
 				),
 			),
-		).toBe("MTS4006");
+		).toBe("KRF4006");
 	});
 
 	it("builds conditions from filter objects and rejects bad ones", () => {
@@ -224,15 +224,15 @@ describe("sql compiler", () => {
 		expect(hasAnyCondition({ or: [{ name: "x" }] })).toBe(true);
 		expect(hasAnyCondition({ name: "x" })).toBe(true);
 
-		expect(codeOf(() => buildCondition(users, {}))).toBe("MTS4001");
-		expect(codeOf(() => buildCondition(users, { or: [] }))).toBe("MTS4001");
-		expect(codeOf(() => buildCondition(users, { or: [{}] }))).toBe("MTS4001");
-		expect(codeOf(() => buildCondition(users, undefined))).toBe("MTS4001");
-		expect(codeOf(() => buildCondition(users, { nope: 1 }))).toBe("MTS4005");
-		expect(codeOf(() => buildCondition(users, { name: null }))).toBe("MTS4005");
-		expect(codeOf(() => buildCondition(users, { name: { gt: "a" } }))).toBe("MTS4005");
-		expect(codeOf(() => buildCondition(users, { views: { like: "x" } }))).toBe("MTS4005");
-		expect(codeOf(() => buildCondition(users, { id: "not-a-number" }))).toBe("MTS4005");
+		expect(codeOf(() => buildCondition(users, {}))).toBe("KRF4001");
+		expect(codeOf(() => buildCondition(users, { or: [] }))).toBe("KRF4001");
+		expect(codeOf(() => buildCondition(users, { or: [{}] }))).toBe("KRF4001");
+		expect(codeOf(() => buildCondition(users, undefined))).toBe("KRF4001");
+		expect(codeOf(() => buildCondition(users, { nope: 1 }))).toBe("KRF4005");
+		expect(codeOf(() => buildCondition(users, { name: null }))).toBe("KRF4005");
+		expect(codeOf(() => buildCondition(users, { name: { gt: "a" } }))).toBe("KRF4005");
+		expect(codeOf(() => buildCondition(users, { views: { like: "x" } }))).toBe("KRF4005");
+		expect(codeOf(() => buildCondition(users, { id: "not-a-number" }))).toBe("KRF4005");
 
 		const comparison = buildCondition(posts, { views: { gt: 3, lte: 10 } });
 		expect(comparison).toEqual({
@@ -249,13 +249,13 @@ describe("sql compiler", () => {
 			{ column: "createdAt", direction: "desc" },
 			{ column: "id", direction: "asc" },
 		]);
-		expect(codeOf(() => buildOrderBy(posts, [{ nope: "asc" }]))).toBe("MTS4005");
-		expect(codeOf(() => buildOrderBy(posts, [{ title: "up" }]))).toBe("MTS4005");
-		expect(codeOf(() => validatePaging(10, undefined, 0, "posts"))).toBe("MTS4005");
-		expect(codeOf(() => validatePaging(undefined, 5, 1, "posts"))).toBe("MTS4005");
-		expect(codeOf(() => validatePaging(0, undefined, 1, "posts"))).toBe("MTS4005");
-		expect(codeOf(() => validatePaging(1.5, undefined, 1, "posts"))).toBe("MTS4005");
-		expect(codeOf(() => validatePaging(10, -1, 1, "posts"))).toBe("MTS4005");
+		expect(codeOf(() => buildOrderBy(posts, [{ nope: "asc" }]))).toBe("KRF4005");
+		expect(codeOf(() => buildOrderBy(posts, [{ title: "up" }]))).toBe("KRF4005");
+		expect(codeOf(() => validatePaging(10, undefined, 0, "posts"))).toBe("KRF4005");
+		expect(codeOf(() => validatePaging(undefined, 5, 1, "posts"))).toBe("KRF4005");
+		expect(codeOf(() => validatePaging(0, undefined, 1, "posts"))).toBe("KRF4005");
+		expect(codeOf(() => validatePaging(1.5, undefined, 1, "posts"))).toBe("KRF4005");
+		expect(codeOf(() => validatePaging(10, -1, 1, "posts"))).toBe("KRF4005");
 		expect(() => validatePaging(10, 5, 1, "posts")).not.toThrow();
 	});
 });

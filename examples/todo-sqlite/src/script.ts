@@ -1,4 +1,4 @@
-import { createClient } from "mortise-orm";
+import { createClient } from "kerflet";
 import schema from "./db/schema.ts";
 
 const db = createClient({ schema, database: "./data/app.db" });

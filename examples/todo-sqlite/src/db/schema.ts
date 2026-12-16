@@ -1,4 +1,4 @@
-import { defineSchema, table, id, text, integer, boolean, timestamp, index } from "mortise-orm/schema";
+import { defineSchema, table, id, text, integer, boolean, timestamp, index } from "kerflet/schema";
 
 export const users = table("users", {
 	id: id.integer(),

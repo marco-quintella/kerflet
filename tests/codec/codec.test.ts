@@ -4,12 +4,12 @@ import {
 	decodeValue,
 	encodeValue,
 	kindDescription,
-} from "../../packages/mortise/src/codec/codecs.ts";
-import { decodeBooleanNumber, decodeTimestampValue } from "../../packages/mortise/src/codec/kinds.ts";
-import { parseRow, prepareInsertRow, prepareUpdateData } from "../../packages/mortise/src/codec/row.ts";
-import { MortiseError } from "../../packages/mortise/src/errors.ts";
-import { defineSchema, enumOf, id, integer, json, real, boolean, text, timestamp, table } from "../../packages/mortise/src/schema/index.ts";
-import type { ColumnModel, TableModel } from "../../packages/mortise/src/schema/model.ts";
+} from "../../packages/kerflet/src/codec/codecs.ts";
+import { decodeBooleanNumber, decodeTimestampValue } from "../../packages/kerflet/src/codec/kinds.ts";
+import { parseRow, prepareInsertRow, prepareUpdateData } from "../../packages/kerflet/src/codec/row.ts";
+import { KerfletError } from "../../packages/kerflet/src/errors.ts";
+import { defineSchema, enumOf, id, integer, json, real, boolean, text, timestamp, table } from "../../packages/kerflet/src/schema/index.ts";
+import type { ColumnModel, TableModel } from "../../packages/kerflet/src/schema/model.ts";
 
 interface Meta {
 	tags: string[];
@@ -67,18 +67,18 @@ describe("codec", () => {
 	it("accepts null only on nullable columns", () => {
 		expect(decodeValue(tableModel, column("ratio"), rowId(), null)).toBeNull();
 		expect(decodeValue(tableModel, column("meta"), rowId(), null)).toBeNull();
-		let error: MortiseError | undefined;
+		let error: KerfletError | undefined;
 		try {
 			decodeValue(tableModel, column("name"), rowId(), null);
 		} catch (caught) {
-			error = caught as MortiseError;
+			error = caught as KerfletError;
 		}
-		expect(error?.code).toBe("MTS4004");
+		expect(error?.code).toBe("KRF4004");
 		expect(error?.detail.join("\n")).toContain("items.name");
 		expect(error?.detail.join("\n")).toContain("row id");
 	});
 
-	it("rejects values that do not match the column kind with MTS4005", () => {
+	it("rejects values that do not match the column kind with KRF4005", () => {
 		const cases: Array<[string, unknown]> = [
 			["name", 42],
 			["count", 1.5],
@@ -92,20 +92,20 @@ describe("codec", () => {
 			["id", "NOT-A-UUID"],
 		];
 		for (const [name, value] of cases) {
-			let error: MortiseError | undefined;
+			let error: KerfletError | undefined;
 			try {
 				encodeValue(tableModel, column(name), value);
 			} catch (caught) {
-				error = caught as MortiseError;
+				error = caught as KerfletError;
 			}
-			expect(error?.code, `${name} ${String(value)}`).toBe("MTS4005");
+			expect(error?.code, `${name} ${String(value)}`).toBe("KRF4005");
 			expect(error?.detail[0]).toContain(`items.${name}`);
 			expect(error?.detail[1]).toContain("expected");
 			expect(error?.detail[2]).toContain("received");
 		}
 	});
 
-	it("rejects stored values that do not match the column kind with MTS4004", () => {
+	it("rejects stored values that do not match the column kind with KRF4004", () => {
 		const cases: Array<[string, unknown]> = [
 			["name", 42],
 			["count", 1.25],
@@ -119,13 +119,13 @@ describe("codec", () => {
 			["id", "0E4F2A6C-0000-4000-8000-000000000000"],
 		];
 		for (const [name, raw] of cases) {
-			let error: MortiseError | undefined;
+			let error: KerfletError | undefined;
 			try {
 				decodeValue(tableModel, column(name), rowId(), raw);
 			} catch (caught) {
-				error = caught as MortiseError;
+				error = caught as KerfletError;
 			}
-			expect(error?.code, `${name} ${String(raw)}`).toBe("MTS4004");
+			expect(error?.code, `${name} ${String(raw)}`).toBe("KRF4004");
 		}
 	});
 
@@ -179,24 +179,24 @@ describe("row preparation", () => {
 		expect(String(item.id)).toMatch(/^[0-9a-f-]{36}$/);
 	});
 
-	it("rejects a missing required value, unknown column and bad value with MTS4005", () => {
-		let error: MortiseError | undefined;
+	it("rejects a missing required value, unknown column and bad value with KRF4005", () => {
+		let error: KerfletError | undefined;
 		try {
 			prepareInsertRow(usersTable, { email: "a@example.com" });
 		} catch (caught) {
-			error = caught as MortiseError;
+			error = caught as KerfletError;
 		}
-		expect(error?.code).toBe("MTS4005");
+		expect(error?.code).toBe("KRF4005");
 		expect(error?.detail[0]).toBe("column users.name");
 		expect(error?.detail[2]).toBe("received missing");
 
-		let unknown: MortiseError | undefined;
+		let unknown: KerfletError | undefined;
 		try {
 			prepareInsertRow(usersTable, { email: "a", name: "n", nickname: "x" });
 		} catch (caught) {
-			unknown = caught as MortiseError;
+			unknown = caught as KerfletError;
 		}
-		expect(unknown?.code).toBe("MTS4005");
+		expect(unknown?.code).toBe("KRF4005");
 		expect(unknown?.detail.join(" ")).toContain("nickname");
 	});
 
@@ -204,21 +204,21 @@ describe("row preparation", () => {
 		const set = prepareUpdateData(usersTable, { name: "Grace", bio: null });
 		expect(set).toEqual({ name: "Grace", bio: null });
 
-		let empty: MortiseError | undefined;
+		let empty: KerfletError | undefined;
 		try {
 			prepareUpdateData(usersTable, { name: undefined });
 		} catch (caught) {
-			empty = caught as MortiseError;
+			empty = caught as KerfletError;
 		}
-		expect(empty?.code).toBe("MTS4006");
+		expect(empty?.code).toBe("KRF4006");
 
-		let idError: MortiseError | undefined;
+		let idError: KerfletError | undefined;
 		try {
 			prepareUpdateData(usersTable, { id: 2 });
 		} catch (caught) {
-			idError = caught as MortiseError;
+			idError = caught as KerfletError;
 		}
-		expect(idError?.code).toBe("MTS4005");
+		expect(idError?.code).toBe("KRF4005");
 	});
 
 	it("parses a full row and rejects a missing column", () => {
@@ -236,7 +236,7 @@ describe("row preparation", () => {
 		expect(row.bio).toBeNull();
 
 		expect(() => parseRow(usersTable, { id: 1, email: "a", name: "A", role: "admin" })).toThrowError(
-			/MTS4004|row failed schema parse/,
+			/KRF4004|row failed schema parse/,
 		);
 	});
 });

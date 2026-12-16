@@ -1,5 +1,5 @@
 {
-  "name": "mortise-monorepo",
+  "name": "kerflet-monorepo",
   "private": true,
   "type": "module",
   "packageManager": "pnpm@10.28.2",
@@ -7,9 +7,9 @@
     "node": ">=22.18"
   },
   "scripts": {
-    "typecheck": "tsc -p packages/mortise/tsconfig.json --noEmit && tsc -p tsconfig.json --noEmit",
+    "typecheck": "tsc -p packages/kerflet/tsconfig.json --noEmit && tsc -p tsconfig.json --noEmit",
     "lint": "eslint .",
-    "build": "tsc -p packages/mortise/tsconfig.json",
+    "build": "tsc -p packages/kerflet/tsconfig.json",
     "test": "vitest run",
     "typecheck:fixtures": "node scripts/verify-type-fixtures.ts",
     "check": "pnpm typecheck && pnpm lint && pnpm build && pnpm test && pnpm typecheck:fixtures",

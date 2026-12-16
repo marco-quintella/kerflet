@@ -1,4 +1,4 @@
-import type { InferSelect } from "mortise-orm";
+import type { InferSelect } from "kerflet";
 import { db, posts, users } from "./schema.ts";
 import type { Equal, Expect } from "./type-assert.ts";
 

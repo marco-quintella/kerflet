@@ -7,7 +7,7 @@ This document is the v0.1 contract. It records the decisions the scope plan depe
 1. One schema, no generate step. TypeScript derives row types from the schema module. Nothing is emitted, so nothing can go stale.
 2. One way to do each thing. No second query style, no lazy loading, no `db push`. Fewer idioms give an agent fewer wrong patterns to copy.
 3. Explicit over implicit. Relation loads are named. Writes name their columns. `update` and `delete` name their `where`.
-4. Fail at the earliest gate. Types first, then `mortise check`, then migration preconditions, then the runtime boundary.
+4. Fail at the earliest gate. Types first, then `kerflet check`, then migration preconditions, then the runtime boundary.
 5. Diagnostics an agent can act on. Every failure has a stable code, a one-line message, detail lines, a fix command, and a docs link.
 6. The migration history is the database. Diffs and drift checks replay the real migration files in SQLite and read the schema back. There are no snapshot files to drift.
 7. Zero runtime dependencies. The package uses Node built-ins only.
@@ -22,12 +22,12 @@ This document is the v0.1 contract. It records the decisions the scope plan depe
 | SQLite | `node:sqlite` (`DatabaseSync`), no native module |
 | Runtime dependencies | none |
 
-Node 22.18 runs erasable TypeScript without a loader, and `node:sqlite` ships in the binary. The CLI imports `mortise.config.ts` and `schema.ts` directly. Schema and config files use erasable syntax only.
+Node 22.18 runs erasable TypeScript without a loader, and `node:sqlite` ships in the binary. The CLI imports `kerflet.config.ts` and `schema.ts` directly. Schema and config files use erasable syntax only.
 
 ## Module map
 
 ```
-packages/mortise/src/
+packages/kerflet/src/
   schema/      model, builders, parse, defineSchema     export ./schema
   config/      defineConfig, config parse                export ./config
   codec/       column kinds, encode, validate, decode, row parse
@@ -38,7 +38,7 @@ packages/mortise/src/
   check/       runCheck: schema, replay, drift, live database, pending
   cli/         argument parsing, config load, commands, output, exit codes
   lint/        ESLint flat preset                               export ./lint
-  errors.ts    MTS codes, MortiseError, docs URLs
+  errors.ts    KRF codes, KerfletError, docs URLs
   index.ts     public runtime exports                           export .
 ```
 
@@ -91,26 +91,26 @@ type IndexModel = {
 };
 ```
 
-The schema parser builds this model from the builders and raises `MTS1xxx` for every rule it breaks. The model is the only input to the SQL compiler, the type helpers, the diff, and the introspection comparison. Functions such as `parser` stay in memory only.
+The schema parser builds this model from the builders and raises `KRF1xxx` for every rule it breaks. The model is the only input to the SQL compiler, the type helpers, the diff, and the introspection comparison. Functions such as `parser` stay in memory only.
 
 ### Column kinds
 
 | Kind | TypeScript value | SQLite declared type | Stored as |
 | --- | --- | --- | --- |
-| text | `string` | `MORTISE_TEXT` | UTF-8 text |
-| integer | `number` | `MORTISE_INT` | 64-bit integer, safe integers only |
-| real | `number` | `MORTISE_REAL` | finite float |
-| boolean | `boolean` | `MORTISE_INT_BOOL` | `0` or `1` |
-| timestamp | `Date` | `MORTISE_INT_TIME` | UTC milliseconds since epoch |
-| uuid | `string` | `MORTISE_TEXT_UUID` | canonical lowercase UUID |
-| enum | union of literals | `MORTISE_TEXT_ENUM` | one of the declared strings |
-| json | parser return type | `MORTISE_TEXT_JSON` | JSON text, validated by the parser |
+| text | `string` | `KERFLET_TEXT` | UTF-8 text |
+| integer | `number` | `KERFLET_INT` | 64-bit integer, safe integers only |
+| real | `number` | `KERFLET_REAL` | finite float |
+| boolean | `boolean` | `KERFLET_INT_BOOL` | `0` or `1` |
+| timestamp | `Date` | `KERFLET_INT_TIME` | UTC milliseconds since epoch |
+| uuid | `string` | `KERFLET_TEXT_UUID` | canonical lowercase UUID |
+| enum | union of literals | `KERFLET_TEXT_ENUM` | one of the declared strings |
+| json | parser return type | `KERFLET_TEXT_JSON` | JSON text, validated by the parser |
 
-The `MORTISE_*` type names are valid SQLite type names with the affinity each kind needs: `TEXT` affinity for text kinds, `INT` affinity for integer kinds, `REAL` affinity for reals. Reading them back through `PRAGMA table_info` returns the kind exactly, so a kind change such as `text()` to `enumOf(...)` shows up as drift.
+The `KERFLET_*` type names are valid SQLite type names with the affinity each kind needs: `TEXT` affinity for text kinds, `INT` affinity for integer kinds, `REAL` affinity for reals. Reading them back through `PRAGMA table_info` returns the kind exactly, so a kind change such as `text()` to `enumOf(...)` shows up as drift.
 
-Rule: Mortise owns the schema of the database file it points at. Tables written by other tools show up as extra tables in drift reports. Point Mortise at its own database or make the other tool write through migrations.
+Rule: Kerflet owns the schema of the database file it points at. Tables written by other tools show up as extra tables in drift reports. Point Kerflet at its own database or make the other tool write through migrations.
 
-Defaults are evaluated by the client on insert. `defaultNow()` resolves to `Date.now()` at insert time and leaves `defaultValue` empty, so the schema diff never compares defaults. A static default is stored in `defaultValue`. When the planner adds a NOT NULL column to an existing table, it emits the SQL `DEFAULT` clause from `defaultValue` and raises `MTS3008` when it is absent.
+Defaults are evaluated by the client on insert. `defaultNow()` resolves to `Date.now()` at insert time and leaves `defaultValue` empty, so the schema diff never compares defaults. A static default is stored in `defaultValue`. When the planner adds a NOT NULL column to an existing table, it emits the SQL `DEFAULT` clause from `defaultValue` and raises `KRF3008` when it is absent.
 
 ### Query plan and conditions
 
@@ -134,7 +134,7 @@ type OrderTerm = { column: string; direction: 'asc' | 'desc' };
 
 `compileSqlite(plan, model)` returns `{ sql, params }`. Every identifier comes from the schema model after the identifier check, and is quoted. Every value becomes a `?` parameter. A value never appears in the SQL text.
 
-Runtime guards in the compiler: `update` and `delete` with no condition throw `MTS4001`, and `update` with an empty `set` throws `MTS4006`. `where` with no key and no `or` also throws `MTS4001`.
+Runtime guards in the compiler: `update` and `delete` with no condition throw `KRF4001`, and `update` with an empty `set` throws `KRF4006`. `where` with no key and no `or` also throws `KRF4001`.
 
 ### Relations
 
@@ -144,11 +144,11 @@ Relations come from foreign keys on `id` columns.
 - Inverse relation: on the target table. The name is the source table name by default.
 - Both names can be overridden with `relation` and `inverse` in `.references()`.
 
-`with` loads one level. For each requested relation the client runs one extra query with `WHERE key IN (?, ...)`, where the keys are the distinct ids from the parent rows. A `with` at the parent level costs one query per relation, never one per row. Nested `with` is a compile error and throws `MTS4002` at runtime.
+`with` loads one level. For each requested relation the client runs one extra query with `WHERE key IN (?, ...)`, where the keys are the distinct ids from the parent rows. A `with` at the parent level costs one query per relation, never one per row. Nested `with` is a compile error and throws `KRF4002` at runtime.
 
 ## Type-level contract
 
-Types are derived from the schema module through `defineSchema`. The exported helpers are `InferSelect<Table>`, `InferInsert<Table>`, `TableId<Table>`, `Client<Schema>`, and the builders under `mortise-orm/schema`.
+Types are derived from the schema module through `defineSchema`. The exported helpers are `InferSelect<Table>`, `InferInsert<Table>`, `TableId<Table>`, `Client<Schema>`, and the builders under `kerflet/schema`.
 
 | Rule | Compile-time result |
 | --- | --- |
@@ -168,7 +168,7 @@ Proof lives in `tests/types/`. Each rule has a positive fixture and a `@ts-expec
 
 ```ts
 // src/db/schema.ts
-import { defineSchema, table, id, text, integer, boolean, timestamp, json, enumOf, index } from 'mortise-orm/schema';
+import { defineSchema, table, id, text, integer, boolean, timestamp, json, enumOf, index } from 'kerflet/schema';
 
 const parsePostMeta = (raw: unknown): PostMeta => {
 	if (typeof raw !== 'object' || raw === null) throw new Error('post meta must be an object');
@@ -209,7 +209,7 @@ Rules:
 ## Client API
 
 ```ts
-import { createClient } from 'mortise-orm';
+import { createClient } from 'kerflet';
 import schema from './db/schema.ts';
 
 const db = createClient({ schema, database: process.env.DATABASE_PATH ?? './data/app.db' });
@@ -232,19 +232,19 @@ const db = createClient({ schema, database: process.env.DATABASE_PATH ?? './data
 Transactions:
 
 - One client keeps one queue. Operations wait in arrival order, and `transaction()` holds the queue until its callback settles.
-- The callback runs inside an async context. Calling the same `db` inside the callback throws `MTS4008`, because the call would wait on the open transaction. Call `tx` instead.
-- A transaction inside a transaction callback throws `MTS4003`.
+- The callback runs inside an async context. Calling the same `db` inside the callback throws `KRF4008`, because the call would wait on the open transaction. Call `tx` instead.
+- A transaction inside a transaction callback throws `KRF4003`.
 - `BEGIN IMMEDIATE` opens the transaction. Commit on resolve, `ROLLBACK` on throw, and the error propagates.
 
-Errors: every rejection from the client is a `MortiseError` with `code`, `message`, `detail`, `hint`, `docs`, and `cause` for driver errors. SQLite rejections carry `MTS4007` and the constraint name in `detail`. The full table lives in [errors.md](errors.md).
+Errors: every rejection from the client is a `KerfletError` with `code`, `message`, `detail`, `hint`, `docs`, and `cause` for driver errors. SQLite rejections carry `KRF4007` and the constraint name in `detail`. The full table lives in [errors.md](errors.md).
 
 ## CLI
 
 Config file at the project root:
 
 ```ts
-// mortise.config.ts
-import { defineConfig } from 'mortise-orm/config';
+// kerflet.config.ts
+import { defineConfig } from 'kerflet/config';
 
 export default defineConfig({
 	schema: './src/db/schema.ts',
@@ -257,20 +257,20 @@ All three fields are optional paths with those defaults. A path is resolved from
 
 | Command | Flags | Purpose |
 | --- | --- | --- |
-| `mortise check` | `--json`, `--config <path>`, `--offline` | Run the full gate |
-| `mortise migrate create` | `--name <slug>`, `--json` | Diff schema against replayed migrations and write `NNNN_slug.sql` |
-| `mortise migrate apply` | `--json` | Apply pending migrations in one transaction |
-| `mortise migrate status` | `--json` | List applied, pending, and unknown migrations |
-| `mortise doctor` | `--json` | Print resolved config, Node version, database file state |
+| `kerflet check` | `--json`, `--config <path>`, `--offline` | Run the full gate |
+| `kerflet migrate create` | `--name <slug>`, `--json` | Diff schema against replayed migrations and write `NNNN_slug.sql` |
+| `kerflet migrate apply` | `--json` | Apply pending migrations in one transaction |
+| `kerflet migrate status` | `--json` | List applied, pending, and unknown migrations |
+| `kerflet doctor` | `--json` | Print resolved config, Node version, database file state |
 
 Exit codes:
 
 | Code | Meaning |
 | --- | --- |
 | 0 | Success, no error findings |
-| 1 | At least one error finding with an `MTS` code |
+| 1 | At least one error finding with an `KRF` code |
 | 2 | Bad usage: unknown command, unknown flag, missing required flag |
-| 70 | Unexpected exception with no `MTS` code |
+| 70 | Unexpected exception with no `KRF` code |
 
 `--json` prints one JSON document on stdout and nothing else. Human output goes to stdout with `error`, `warn`, or `ok` prefixes.
 
@@ -296,20 +296,20 @@ JSON envelope:
 Human output:
 
 ```
-error  MTS3006  database differs from schema
+error  KRF3006  database differs from schema
   src/db/schema.ts:12
   missing column   users.bio  (text, nullable)
-  fix: mortise migrate create --name add-users-bio
-  docs: https://github.com/marco-quintella/mortise/blob/main/docs/errors.md#mts3006
+  fix: kerflet migrate create --name add-users-bio
+  docs: https://github.com/marco-quintella/kerflet/blob/main/docs/errors.md#krf3006
 ```
 
 ### What `check` runs, in order
 
-1. Load config, then import the schema module, then parse the schema (`MTS5xxx`, `MTS1xxx`).
-2. List `migrations/*.sql`. Require numbers 0001 to N with no gaps or repeats (`MTS3001`).
-3. Open an in-memory SQLite database, apply every file in order inside one transaction, record checksums in an in-memory ledger (`MTS3009`).
-4. Introspect the replayed database and diff it against the schema model (`MTS3006`).
-5. Unless `--offline`: if the configured database file exists, open it, read `_mortise_migrations`, and report edited files (`MTS3002`), unknown versions (`MTS3003`), pending files (`MTS3004`), and a live schema diff (`MTS3006`). A missing database file is not a finding; the replay in step 4 already covers the schema.
+1. Load config, then import the schema module, then parse the schema (`KRF5xxx`, `KRF1xxx`).
+2. List `migrations/*.sql`. Require numbers 0001 to N with no gaps or repeats (`KRF3001`).
+3. Open an in-memory SQLite database, apply every file in order inside one transaction, record checksums in an in-memory ledger (`KRF3009`).
+4. Introspect the replayed database and diff it against the schema model (`KRF3006`).
+5. Unless `--offline`: if the configured database file exists, open it, read `_kerflet_migrations`, and report edited files (`KRF3002`), unknown versions (`KRF3003`), pending files (`KRF3004`), and a live schema diff (`KRF3006`). A missing database file is not a finding; the replay in step 4 already covers the schema.
 6. Return findings and info. Exit 1 when any finding is an error.
 
 ### Migration files
@@ -317,22 +317,22 @@ error  MTS3006  database differs from schema
 - Name: `NNNN_slug.sql`, `NNNN` from `0001`, `slug` in `[a-z0-9][a-z0-9_-]*`.
 - Content: plain SQLite SQL in UTF-8 with LF line endings. No down section in v0.1.
 - Checksum: SHA-256 of the file bytes after CRLF to LF normalization.
-- Ledger table: `_mortise_migrations(version INTEGER PRIMARY KEY, name TEXT NOT NULL, checksum TEXT NOT NULL, applied_at TEXT NOT NULL)`. `applied_at` is an ISO-8601 UTC string.
+- Ledger table: `_kerflet_migrations(version INTEGER PRIMARY KEY, name TEXT NOT NULL, checksum TEXT NOT NULL, applied_at TEXT NOT NULL)`. `applied_at` is an ISO-8601 UTC string.
 
 `migrate create`:
 
 1. Replay the existing files in an in-memory database and introspect it.
 2. Diff the result against the schema model.
-3. Supported automatic changes: create table, add column, create index, drop index. A NOT NULL column without a static default on a table with rows raises `MTS3008`.
-4. Any drop table, drop column, kind change, nullability tightening, or foreign key change raises `MTS3005` and writes nothing. A human writes that file.
-5. No difference raises `MTS3007`.
+3. Supported automatic changes: create table, add column, create index, drop index. A NOT NULL column without a static default on a table with rows raises `KRF3008`.
+4. Any drop table, drop column, kind change, nullability tightening, or foreign key change raises `KRF3005` and writes nothing. A human writes that file.
+5. No difference raises `KRF3007`.
 6. Write one file with deterministic bytes: operations sorted by table and column, uppercase SQL keywords, two-space indentation, trailing semicolons, no timestamps.
 
 `migrate apply`:
 
-1. Validate the ledger against the files (`MTS3001`, `MTS3002`, `MTS3003`).
-2. Run preconditions for each pending file (`MTS3008`).
-3. Open one transaction with `BEGIN IMMEDIATE`, execute each pending file in order, insert its ledger row, then commit. Any error rolls back everything and reports `MTS3009` with the file name and the SQLite message.
+1. Validate the ledger against the files (`KRF3001`, `KRF3002`, `KRF3003`).
+2. Run preconditions for each pending file (`KRF3008`).
+3. Open one transaction with `BEGIN IMMEDIATE`, execute each pending file in order, insert its ledger row, then commit. Any error rolls back everything and reports `KRF3009` with the file name and the SQLite message.
 
 ## Determinism
 
@@ -348,13 +348,13 @@ error  MTS3006  database differs from schema
 | Code generation or generated clients | Never | Nothing to regenerate, nothing to go stale. `tsc` reads the schema module. |
 | Lazy relations | Never | Lazy loading causes N+1 queries. `with` is explicit and batched. |
 | `db push` or auto-sync | Never | Schema changes go through a reviewed migration file. |
-| Destructive SQL generation | Never | A human writes drops and alters. Mortise verifies the result. |
+| Destructive SQL generation | Never | A human writes drops and alters. Kerflet verifies the result. |
 | Down migrations | No | Roll forward with a new migration. |
 | Upsert | v0.2 | Adds a second write path. Revisit with evidence. |
 | Nested `with` | v0.2 | Types and queries stay simple at one level in v0.1. |
-| Nested transactions and savepoints | v0.2 | `MTS4003` points at restructuring the unit. |
+| Nested transactions and savepoints | v0.2 | `KRF4003` points at restructuring the unit. |
 | Natural and composite primary keys | Later | One `id` column per table keeps ids, relations, and types simple. |
 | `select` narrowing, aggregates, `groupBy` | v0.2 or later | Not needed to prove the thesis. |
 | Postgres driver | v0.2 | The driver seam and async client exist for it. |
-| `mortise init` scaffolding | v0.2 | The quickstart is three files. |
+| `kerflet init` scaffolding | v0.2 | The quickstart is three files. |
 | Agent evaluation harness | v0.2 | v0.1 proves each gate with the failure-mode tests. |

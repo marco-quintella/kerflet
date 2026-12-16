@@ -1,7 +1,7 @@
-name = "mortise_formal"
+name = "kerflet_formal"
 version = "0.1.0"
-defaultTargets = ["Mortise"]
+defaultTargets = ["Kerflet"]
 
 [[lean_lib]]
-name = "Mortise"
-roots = ["Mortise"]
+name = "Kerflet"
+roots = ["Kerflet"]

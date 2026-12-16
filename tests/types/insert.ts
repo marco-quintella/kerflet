@@ -1,5 +1,5 @@
-import type { InferSelect } from "mortise-orm";
-import { id, table, text } from "mortise-orm/schema";
+import type { InferSelect } from "kerflet";
+import { id, table, text } from "kerflet/schema";
 import { db } from "./schema.ts";
 
 const dryUsers = table("dry_users", { id: id.integer(), name: text() });

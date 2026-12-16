@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Run TLC on the Mortise client queue/transaction safety model.
+# Run TLC on the Kerflet client queue/transaction safety model.
 #
 # Works on Linux CI (java on PATH) and on Windows git-bash, where Java lives
 # in $HOME/.tools/jre21/bin/java.exe. Native Windows programs (java, curl)
@@ -99,9 +99,9 @@ mkdir -p "$METADIR"
 set +e
 "$JAVA_BIN" -XX:+UseParallelGC -cp "$JAR_NATIVE" tlc2.TLC \
     -metadir "$METADIR_NATIVE" \
-    -config MortiseClient.cfg \
+    -config KerfletClient.cfg \
     -workers 1 \
-    MortiseClient.tla 2>&1 | tee "$LOG"
+    KerfletClient.tla 2>&1 | tee "$LOG"
 tlc_status="${PIPESTATUS[0]}"
 set -e
 

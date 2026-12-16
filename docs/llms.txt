@@ -1,4 +1,4 @@
-# Mortise (mortise-orm) agent guide
+# Kerflet (kerflet) agent guide
 
 Read this page instead of the source. Every public export is named here.
 
@@ -6,21 +6,21 @@ Read this page instead of the source. Every public export is named here.
 
 - The schema lives in one TypeScript file that default-exports defineSchema(...). Row types are derived from it. There is no generate step and no generated client.
 - Do not edit applied migration files in migrations/. Add a new migration.
-- After any change to schema.ts run: mortise migrate create --name <slug>, then mortise migrate apply, then mortise check.
-- Run mortise check after changes to schema, migrations, or the database. CI runs mortise check.
+- After any change to schema.ts run: kerflet migrate create --name <slug>, then kerflet migrate apply, then kerflet check.
+- Run kerflet check after changes to schema, migrations, or the database. CI runs kerflet check.
 - Do not open the database with node:sqlite in app code. Use createClient.
-- Inside db.transaction(async (tx) => ...) call tx, never db. Calling db there rejects with MTS4008.
+- Inside db.transaction(async (tx) => ...) call tx, never db. Calling db there rejects with KRF4008.
 - update and delete require a where with at least one condition. update needs at least one column in data.
 - JSON columns need a parser at schema time and cannot be used in where or orderBy.
-- with loads one relation level. Nested with is a compile error and MTS4002 at runtime.
+- with loads one relation level. Nested with is a compile error and KRF4002 at runtime.
 - Paging needs orderBy: limit or offset requires orderBy, and offset requires limit.
 - Timestamp filters and defaults take Date objects. Booleans are booleans, not 0 or 1.
 
 ## Errors
 
-Every failure is a MortiseError with code, message, detail, hint, docs. docs/errors.md lists all codes: MTS1xxx schema, MTS3xxx migrations, MTS4xxx runtime, MTS5xxx config. Follow the hint. A finding from a CLI command exits 1.
+Every failure is a KerfletError with code, message, detail, hint, docs. docs/errors.md lists all codes: KRF1xxx schema, KRF3xxx migrations, KRF4xxx runtime, KRF5xxx config. Follow the hint. A finding from a CLI command exits 1.
 
-## Schema entry point: mortise-orm/schema
+## Schema entry point: kerflet/schema
 
 Exports: defineSchema, table, id, text, integer, real, boolean, timestamp, json, enumOf, index.
 
@@ -30,9 +30,9 @@ Exports: defineSchema, table, id, text, integer, real, boolean, timestamp, json,
 - Columns are NOT NULL unless .nullable(). Automatic ids, .default(), .defaultNow() and nullable columns are optional on insert.
 - Relation names: forward is the foreign key column name without the Id suffix (authorId -> author). Inverse is the source table name (posts). Override with relation and inverse.
 
-## Client entry point: mortise-orm
+## Client entry point: kerflet
 
-Exports: createClient, MortiseError, ERROR_MESSAGES, docsUrl. Type helpers: InferSelect, InferInsert, TableId, Client, QueryClient, RawQuery, TableApi, BrandedId, BrandedIdInput, ClientOptions.
+Exports: createClient, KerfletError, ERROR_MESSAGES, docsUrl. Type helpers: InferSelect, InferInsert, TableId, Client, QueryClient, RawQuery, TableApi, BrandedId, BrandedIdInput, ClientOptions.
 
 const db = createClient({ schema, database: "./data/app.db" });
 
@@ -45,33 +45,33 @@ const db = createClient({ schema, database: "./data/app.db" });
 - db.<table>.findMany({ where: { authorId, title: { like: "%a%" } }, orderBy: [{ createdAt: "desc" }, { id: "asc" }], limit: 20, offset: 0, with: { author: true } })
 - where: column equality, null on nullable columns, { in: [...] }, { notIn: [...] }, { like: "pattern" } on text, { gt | gte | lt | lte } on integer, real and timestamp, and { or: [where, ...] }. Top-level keys are ANDed.
 - orderBy: array of single-key objects { column: "asc" | "desc" }.
-- db.transaction(async (tx) => result) runs BEGIN IMMEDIATE, commits on resolve, rolls back on throw. Nested transaction: MTS4003.
+- db.transaction(async (tx) => result) runs BEGIN IMMEDIATE, commits on resolve, rolls back on throw. Nested transaction: KRF4003.
 - db.sql`select ... where id = ${value}` returns raw rows: .all() Promise<unknown[]>, .get() Promise<unknown>, .run() Promise<{ changes }>. Results are not parsed; prefer the typed API.
 - await db.close() closes the connection.
 
-## Config entry point: mortise-orm/config
+## Config entry point: kerflet/config
 
-Exports: defineConfig. In mortise.config.ts: export default defineConfig({ schema, database, migrations }). Defaults: ./src/db/schema.ts, ./data/app.db, ./migrations, resolved from the config file directory.
+Exports: defineConfig. In kerflet.config.ts: export default defineConfig({ schema, database, migrations }). Defaults: ./src/db/schema.ts, ./data/app.db, ./migrations, resolved from the config file directory.
 
-## Lint entry point: mortise-orm/lint
+## Lint entry point: kerflet/lint
 
 Default export is a flat ESLint config for TypeScript files. It enables @typescript-eslint/no-floating-promises, @typescript-eslint/no-explicit-any and @typescript-eslint/ban-ts-comment. It needs typescript-eslint installed in the project.
 
 ## CLI
 
-- mortise check [--offline] [--json] [--config <path>]
-- mortise migrate create --name <slug> [--json] [--config <path>]
-- mortise migrate apply [--json] [--config <path>]
-- mortise migrate status [--json] [--config <path>]
-- mortise doctor [--json] [--config <path>]
+- kerflet check [--offline] [--json] [--config <path>]
+- kerflet migrate create --name <slug> [--json] [--config <path>]
+- kerflet migrate apply [--json] [--config <path>]
+- kerflet migrate status [--json] [--config <path>]
+- kerflet doctor [--json] [--config <path>]
 
 Exit codes: 0 ok, 1 findings, 2 bad usage, 70 unexpected error. --json prints one JSON document { ok, command, findings, info } on stdout. Findings carry code, severity, message, detail, hint, docs, and optional file.
 
 ## Workflow when the schema changes
 
 1. Edit src/db/schema.ts.
-2. mortise migrate create --name add-users-bio
-3. mortise migrate apply
-4. mortise check
+2. kerflet migrate create --name add-users-bio
+3. kerflet migrate apply
+4. kerflet check
 
-If migrate create prints MTS3005, the change needs SQL that Mortise will not generate. Write migrations/NNNN_slug.sql yourself (for example ALTER TABLE "users" RENAME COLUMN "name" TO "displayName";), then run mortise check. If MTS3008, add .default(), use .nullable(), or backfill in a second migration.
+If migrate create prints KRF3005, the change needs SQL that Kerflet will not generate. Write migrations/NNNN_slug.sql yourself (for example ALTER TABLE "users" RENAME COLUMN "name" TO "displayName";), then run kerflet check. If KRF3008, add .default(), use .nullable(), or backfill in a second migration.

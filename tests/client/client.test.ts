@@ -1,11 +1,11 @@
 import { mkdtempSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { createClientWithDriver } from "../../packages/mortise/src/client/client.ts";
-import type { Client } from "../../packages/mortise/src/client/types.ts";
-import { MortiseError } from "../../packages/mortise/src/errors.ts";
-import { boolean, defineSchema, enumOf, id, index, integer, table, text, timestamp } from "../../packages/mortise/src/schema/index.ts";
-import { openSqliteDriver } from "../../packages/mortise/src/sqlite/driver.ts";
+import { createClientWithDriver } from "../../packages/kerflet/src/client/client.ts";
+import type { Client } from "../../packages/kerflet/src/client/types.ts";
+import { KerfletError } from "../../packages/kerflet/src/errors.ts";
+import { boolean, defineSchema, enumOf, id, index, integer, table, text, timestamp } from "../../packages/kerflet/src/schema/index.ts";
+import { openSqliteDriver } from "../../packages/kerflet/src/sqlite/driver.ts";
 import {
 	countingDriver,
 	createDatabaseFromSchema,
@@ -52,11 +52,11 @@ async function withClient<T>(fn: (context: { db: Db; spy: CountingDriver }) => P
 	}
 }
 
-async function rejectsWithCode(promise: Promise<unknown>, code: string): Promise<MortiseError> {
+async function rejectsWithCode(promise: Promise<unknown>, code: string): Promise<KerfletError> {
 	try {
 		await promise;
 	} catch (error) {
-		if (error instanceof MortiseError) {
+		if (error instanceof KerfletError) {
 			expect(error.code).toBe(code);
 			expect(error.hint).not.toBe("");
 			return error;
@@ -152,12 +152,12 @@ describe("client runtime", () => {
 			const { adaId } = await seed(db);
 			const error = await rejectsWithCode(
 				db.posts.findMany({ where: { authorId: adaId }, with: { author: { with: { posts: true } } } as never }),
-				"MTS4002",
+				"KRF4002",
 			);
 			expect(error.detail.join(" ")).toContain("one relation level");
 			await rejectsWithCode(
 				db.posts.findMany({ with: { editor: true } as never }),
-				"MTS4005",
+				"KRF4005",
 			);
 		});
 	});
@@ -166,23 +166,23 @@ describe("client runtime", () => {
 		await withClient(async ({ db }) => {
 			await seed(db);
 			const emptyWhere = {};
-			await rejectsWithCode(db.users.update({ where: emptyWhere as never, data: { name: "x" } }), "MTS4001");
-			await rejectsWithCode(db.users.delete({ where: emptyWhere as never }), "MTS4001");
-			await rejectsWithCode(db.users.update({ where: { id: 1 }, data: {} as never }), "MTS4006");
+			await rejectsWithCode(db.users.update({ where: emptyWhere as never, data: { name: "x" } }), "KRF4001");
+			await rejectsWithCode(db.users.delete({ where: emptyWhere as never }), "KRF4001");
+			await rejectsWithCode(db.users.update({ where: { id: 1 }, data: {} as never }), "KRF4006");
 			expect(await db.users.findMany()).toHaveLength(2);
 		});
 	});
 
-	it("validates write values and maps constraint failures (F19, F20, MTS4007)", async () => {
+	it("validates write values and maps constraint failures (F19, F20, KRF4007)", async () => {
 		await withClient(async ({ db }) => {
 			await seed(db);
 			const bad = await rejectsWithCode(
 				db.users.insert({ email: "c@example.com", name: "Cy", role: "owner" as never }),
-				"MTS4005",
+				"KRF4005",
 			);
 			expect(bad.detail[0]).toBe("column users.role");
-			await rejectsWithCode(db.users.insert({ email: "ada@example.com", name: "Copy" }), "MTS4007");
-			await rejectsWithCode(db.posts.insert({ authorId: 99999, title: "Orphan" }), "MTS4007");
+			await rejectsWithCode(db.users.insert({ email: "ada@example.com", name: "Copy" }), "KRF4007");
+			await rejectsWithCode(db.posts.insert({ authorId: 99999, title: "Orphan" }), "KRF4007");
 		});
 	});
 
@@ -207,25 +207,25 @@ describe("client runtime", () => {
 		});
 	});
 
-	it("rejects a db call inside a transaction callback with MTS4008 and rolls back (F19)", async () => {
+	it("rejects a db call inside a transaction callback with KRF4008 and rolls back (F19)", async () => {
 		await withClient(async ({ db }) => {
 			const error = await rejectsWithCode(
 				db.transaction(async (tx) => {
 					await tx.users.insert({ email: "a@example.com", name: "A" });
 					await db.users.findMany();
 				}),
-				"MTS4008",
+				"KRF4008",
 			);
 			expect(error.detail.join(" ")).toContain("tx");
 			expect(await db.users.findMany()).toHaveLength(0);
 		});
 	});
 
-	it("rejects a nested transaction with MTS4003 (F18)", async () => {
+	it("rejects a nested transaction with KRF4003 (F18)", async () => {
 		await withClient(async ({ db }) => {
 			await rejectsWithCode(
 				db.transaction(async () => db.transaction(async () => 1)),
-				"MTS4003",
+				"KRF4003",
 			);
 			expect(await db.users.findMany()).toHaveLength(0);
 		});
@@ -238,7 +238,7 @@ describe("client runtime", () => {
 				saved = tx;
 				return 1;
 			});
-			await rejectsWithCode(saved!.users.findMany(), "MTS4008");
+			await rejectsWithCode(saved!.users.findMany(), "KRF4008");
 		});
 	});
 
@@ -283,9 +283,9 @@ describe("client runtime", () => {
 					{ email: "ok@example.com", name: "Ok" },
 					{ email: "bad@example.com", name: "Bad", role: "owner" as never },
 				]),
-				"MTS4005",
+				"KRF4005",
 			);
-			expect(failed.code).toBe("MTS4005");
+			expect(failed.code).toBe("KRF4005");
 			expect(await db.users.findMany({ where: { email: "ok@example.com" } })).toHaveLength(0);
 			expect(await db.users.findMany()).toHaveLength(1500);
 		});
@@ -305,7 +305,7 @@ describe("client runtime", () => {
 			expect(changed.changes).toBe(1);
 			const missing = await db.sql`SELECT * FROM users WHERE id = ${123456}`.get();
 			expect(missing).toBeUndefined();
-			await rejectsWithCode(db.sql`SELECT * FROM nope`.all(), "MTS4009");
+			await rejectsWithCode(db.sql`SELECT * FROM nope`.all(), "KRF4009");
 		});
 	});
 
@@ -316,7 +316,7 @@ describe("client runtime", () => {
 			createDatabaseFromSchema(path, schema.model);
 			const db = createClientWithDriver({ schema, database: path }, openSqliteDriver(path));
 			await db.close();
-			await rejectsWithCode(db.users.findMany(), "MTS4009");
+			await rejectsWithCode(db.users.findMany(), "KRF4009");
 		} finally {
 			project.cleanup();
 		}

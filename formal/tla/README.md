@@ -1,7 +1,7 @@
-# Mortise client safety model (TLA+)
+# Kerflet client safety model (TLA+)
 
-`MortiseClient.tla` models the operation queue of one Mortise client and the
-transaction boundary around it. `MortiseClient.cfg` tells TLC which invariants
+`KerfletClient.tla` models the operation queue of one Kerflet client and the
+transaction boundary around it. `KerfletClient.cfg` tells TLC which invariants
 to check. This is a safety model: it says what may never happen, not that the
 queue eventually drains.
 
@@ -81,7 +81,7 @@ Actions:
 - Values are tracked as sets, not as a map from key to value. Writing the same
   value twice is one element in `committed`. Ordering between writes of
   different values does not matter in this model.
-- One transaction at a time and no nesting, which matches `MTS4003`.
+- One transaction at a time and no nesting, which matches `KRF4003`.
 - External operations are atomic: one operation is one step, with no
   interleaving inside it, and `ExecOp` is a synchronous completion, not a
   start. There are no in-flight operations in the model.
@@ -104,13 +104,13 @@ Actions:
 
 | Model | Implementation |
 | --- | --- |
-| `OpQueue` behaviour: one task at a time, arrival order | `OpQueue` in `packages/mortise/src/client/queue.ts` (a promise tail). One instance lives on the client runtime in `packages/mortise/src/client/client.ts`. |
+| `OpQueue` behaviour: one task at a time, arrival order | `OpQueue` in `packages/kerflet/src/client/queue.ts` (a promise tail). One instance lives on the client runtime in `packages/kerflet/src/client/client.ts`. |
 | `Submit(op)` / `ExecOp(op)` | A non-direct call goes through `makeRun` and `runtime.queue.run(...)` in `client.ts`. When no transaction holds the queue, the task runs on the shared driver. |
 | `TxStart` | `client.transaction` in `client.ts` enters `runtime.queue.run(...)` and keeps the queue for the whole callback, then `withTransaction` runs `BEGIN IMMEDIATE`. Taking the snapshot is `committedStart' = committed`. |
-| `TxWrite(v)` | A statement issued on the `tx` handle: `makeQueryClient(runtime, { direct: true, txState }, run)`, created inside `txStorage.run(...)` (`packages/mortise/src/client/tx.ts` holds the `AsyncLocalStorage`). It runs directly on the same connection, bypassing the queue. |
+| `TxWrite(v)` | A statement issued on the `tx` handle: `makeQueryClient(runtime, { direct: true, txState }, run)`, created inside `txStorage.run(...)` (`packages/kerflet/src/client/tx.ts` holds the `AsyncLocalStorage`). It runs directly on the same connection, bypassing the queue. |
 | `TxCommit` / `TxAbort` | `COMMIT` after the callback resolves and `ROLLBACK` in the catch of `withTransaction` in `client.ts`. |
-| `MTS4008` | `makeRun` in `client.ts` rejects a non-direct call when `txStorage.getStore()?.owner === runtime.owner` (a `db` call from inside its own transaction callback), and rejects a `tx` handle whose `txState.open` is false (used after the transaction ended). In the model this is the structural rule that only `ExecOp` with `txActive = FALSE` may change `committed`, and that callback writes use the direct path. |
-| `MTS4003` | `client.transaction` in `client.ts` rejects when called inside the same client's transaction context (`txStorage.getStore()?.owner === runtime.owner`). In the model this is `TxStart` requiring `txActive = FALSE`, with no nested transaction action. |
+| `KRF4008` | `makeRun` in `client.ts` rejects a non-direct call when `txStorage.getStore()?.owner === runtime.owner` (a `db` call from inside its own transaction callback), and rejects a `tx` handle whose `txState.open` is false (used after the transaction ended). In the model this is the structural rule that only `ExecOp` with `txActive = FALSE` may change `committed`, and that callback writes use the direct path. |
+| `KRF4003` | `client.transaction` in `client.ts` rejects when called inside the same client's transaction context (`txStorage.getStore()?.owner === runtime.owner`). In the model this is `TxStart` requiring `txActive = FALSE`, with no nested transaction action. |
 
 ## How to run
 
@@ -194,13 +194,13 @@ in the repository.
 - Multi-statement transactions with per-statement failures, savepoints, and
   callback code that reads its own staged writes before commit (the model only
   tracks which values were staged, not values visible inside the transaction).
-- Error wrapping (`MTS4007` constraint failures), driver failures, and what
+- Error wrapping (`KRF4007` constraint failures), driver failures, and what
   happens when `COMMIT` or `ROLLBACK` itself fails.
 - Values beyond `{1, 2}`, keys, rows, affected-row counts, and ordering of
   writes to different keys. The set model only distinguishes which values have
   been committed.
 - JavaScript scheduling details: microtask order, `await` points inside the
   callback, the async context handoff, and `db.close()` while work is queued.
-- The exact place where `MTS4008` and `MTS4003` are raised. The model encodes
+- The exact place where `KRF4008` and `KRF4003` are raised. The model encodes
   the rule those errors enforce (no external execution during a transaction,
   no second transaction while one is active), not the error paths themselves.

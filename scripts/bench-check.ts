@@ -2,15 +2,15 @@ import { spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { runCheck } from "../packages/mortise/src/check/run-check.ts";
+import { runCheck } from "../packages/kerflet/src/check/run-check.ts";
 
 const ROOT = resolve(fileURLToPath(new URL(".", import.meta.url)), "..");
 const WORK_ROOT = join(ROOT, "examples", "todo-sqlite", "data");
 mkdirSync(WORK_ROOT, { recursive: true });
 const dir = mkdtempSync(join(WORK_ROOT, "bench-check-"));
-const CLI = join(ROOT, "packages", "mortise", "dist", "cli", "main.js");
+const CLI = join(ROOT, "packages", "kerflet", "dist", "cli", "main.js");
 
-const SCHEMA = `import { boolean, defineSchema, id, index, integer, table, text, timestamp } from "mortise-orm/schema";
+const SCHEMA = `import { boolean, defineSchema, id, index, integer, table, text, timestamp } from "kerflet/schema";
 
 export const users = table("users", {
 \tid: id.integer(),
@@ -34,7 +34,7 @@ export const todos = table(
 export default defineSchema({ users, todos });
 `;
 
-const CONFIG = `import { defineConfig } from "mortise-orm/config";
+const CONFIG = `import { defineConfig } from "kerflet/config";
 
 export default defineConfig({
 \tschema: "./src/db/schema.ts",
@@ -47,7 +47,7 @@ try {
 	mkdirSync(join(dir, "src", "db"), { recursive: true });
 	mkdirSync(join(dir, "migrations"), { recursive: true });
 	writeFileSync(join(dir, "src", "db", "schema.ts"), SCHEMA, "utf8");
-	writeFileSync(join(dir, "mortise.config.ts"), CONFIG, "utf8");
+	writeFileSync(join(dir, "kerflet.config.ts"), CONFIG, "utf8");
 	const create = spawnSync(process.execPath, [CLI, "migrate", "create", "--name", "init", "--json"], { cwd: dir, encoding: "utf8" });
 	if (create.status !== 0) throw new Error(create.stdout + create.stderr);
 	const apply = spawnSync(process.execPath, [CLI, "migrate", "apply", "--json"], { cwd: dir, encoding: "utf8" });

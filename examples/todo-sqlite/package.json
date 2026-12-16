@@ -6,6 +6,6 @@
     "start": "node src/script.ts"
   },
   "dependencies": {
-    "mortise-orm": "workspace:*"
+    "kerflet": "workspace:*"
   }
 }

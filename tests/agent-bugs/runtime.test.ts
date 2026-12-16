@@ -1,9 +1,9 @@
 import { mkdtempSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { createClient, createClientWithDriver } from "../../packages/mortise/src/client/client.ts";
-import type { Client } from "../../packages/mortise/src/client/types.ts";
-import { MortiseError } from "../../packages/mortise/src/errors.ts";
+import { createClient, createClientWithDriver } from "../../packages/kerflet/src/client/client.ts";
+import type { Client } from "../../packages/kerflet/src/client/types.ts";
+import { KerfletError } from "../../packages/kerflet/src/errors.ts";
 import {
 	boolean,
 	defineSchema,
@@ -15,8 +15,8 @@ import {
 	table,
 	text,
 	timestamp,
-} from "../../packages/mortise/src/schema/index.ts";
-import { openSqliteDriver } from "../../packages/mortise/src/sqlite/driver.ts";
+} from "../../packages/kerflet/src/schema/index.ts";
+import { openSqliteDriver } from "../../packages/kerflet/src/sqlite/driver.ts";
 import {
 	countingDriver,
 	createDatabaseFromSchema,
@@ -76,26 +76,26 @@ async function withDb<T>(fn: (context: { db: Db; spy: CountingDriver; path: stri
 	}
 }
 
-async function errorOf(promise: Promise<unknown>): Promise<MortiseError> {
+async function errorOf(promise: Promise<unknown>): Promise<KerfletError> {
 	try {
 		await promise;
 	} catch (error) {
-		if (error instanceof MortiseError) return error;
+		if (error instanceof KerfletError) return error;
 		throw error;
 	}
-	throw new Error("expected a MortiseError");
+	throw new Error("expected a KerfletError");
 }
 
 describe("agent bug guards (runtime)", () => {
 	it("F06 enum column rejects unknown strings at the write boundary", async () => {
 		await withDb(async ({ db }) => {
 			const error = await errorOf(db.users.insert({ email: "a@example.com", name: "Ada", role: "owner" as never }));
-			expect(error.code).toBe("MTS4005");
+			expect(error.code).toBe("KRF4005");
 			expect(error.detail[0]).toBe("column users.role");
 		});
 	});
 
-	it("F08 rows are parsed at the boundary and bad values raise MTS4004", async () => {
+	it("F08 rows are parsed at the boundary and bad values raise KRF4004", async () => {
 		await withDb(async ({ db, path }) => {
 			const driver = openSqliteDriver(path);
 			driver.run("INSERT INTO users (email, name, role, createdAt) VALUES (?, ?, ?, ?)", [
@@ -106,7 +106,7 @@ describe("agent bug guards (runtime)", () => {
 			]);
 			driver.close();
 			const error = await errorOf(db.users.findMany());
-			expect(error.code).toBe("MTS4004");
+			expect(error.code).toBe("KRF4004");
 			expect(error.detail.join("\n")).toContain("column users.createdAt");
 			expect(error.detail.join("\n")).toContain("row id");
 		});
@@ -125,12 +125,12 @@ describe("agent bug guards (runtime)", () => {
 		});
 	});
 
-	it("F11 nested with is rejected at runtime with MTS4002", async () => {
+	it("F11 nested with is rejected at runtime with KRF4002", async () => {
 		await withDb(async ({ db }) => {
 			const error = await errorOf(
 				db.posts.findMany({ with: { author: { with: { posts: true } } } as never }),
 			);
-			expect(error.code).toBe("MTS4002");
+			expect(error.code).toBe("KRF4002");
 		});
 	});
 
@@ -156,25 +156,25 @@ describe("agent bug guards (runtime)", () => {
 			const error = await errorOf(
 				db.posts.findMany({ where: { createdAt: "2026-01-01" } as never }),
 			);
-			expect(error.code).toBe("MTS4005");
+			expect(error.code).toBe("KRF4005");
 		});
 	});
 
-	it("F15 update and delete reject a missing where with MTS4001", async () => {
+	it("F15 update and delete reject a missing where with KRF4001", async () => {
 		await withDb(async ({ db }) => {
 			await db.users.insert({ email: "a@example.com", name: "Ada" });
-			expect((await errorOf(db.users.update({ data: { name: "x" } } as never))).code).toBe("MTS4001");
-			expect((await errorOf(db.users.delete({} as never))).code).toBe("MTS4001");
+			expect((await errorOf(db.users.update({ data: { name: "x" } } as never))).code).toBe("KRF4001");
+			expect((await errorOf(db.users.delete({} as never))).code).toBe("KRF4001");
 			expect(await db.users.findMany()).toHaveLength(1);
 		});
 	});
 
-	it("F16 empty where passed through a variable still raises MTS4001", async () => {
+	it("F16 empty where passed through a variable still raises KRF4001", async () => {
 		await withDb(async ({ db }) => {
 			await db.users.insert({ email: "a@example.com", name: "Ada" });
 			const empty = {};
-			expect((await errorOf(db.users.update({ where: empty as never, data: { name: "x" } }))).code).toBe("MTS4001");
-			expect((await errorOf(db.users.delete({ where: empty as never }))).code).toBe("MTS4001");
+			expect((await errorOf(db.users.update({ where: empty as never, data: { name: "x" } }))).code).toBe("KRF4001");
+			expect((await errorOf(db.users.delete({ where: empty as never }))).code).toBe("KRF4001");
 		});
 	});
 
@@ -190,13 +190,13 @@ describe("agent bug guards (runtime)", () => {
 		});
 	});
 
-	it("F18 a transaction inside a transaction raises MTS4003", async () => {
+	it("F18 a transaction inside a transaction raises KRF4003", async () => {
 		await withDb(async ({ db }) => {
-			expect((await errorOf(db.transaction(async () => db.transaction(async () => 1)))).code).toBe("MTS4003");
+			expect((await errorOf(db.transaction(async () => db.transaction(async () => 1)))).code).toBe("KRF4003");
 		});
 	});
 
-	it("F19 db inside a transaction callback raises MTS4008 and rolls back", async () => {
+	it("F19 db inside a transaction callback raises KRF4008 and rolls back", async () => {
 		await withDb(async ({ db }) => {
 			const error = await errorOf(
 				db.transaction(async (tx) => {
@@ -204,18 +204,18 @@ describe("agent bug guards (runtime)", () => {
 					await db.users.findMany();
 				}),
 			);
-			expect(error.code).toBe("MTS4008");
+			expect(error.code).toBe("KRF4008");
 			expect(await db.users.findMany()).toHaveLength(0);
 		});
 	});
 
 	it("F20 runtime value shapes are validated on writes", async () => {
 		await withDb(async ({ db }) => {
-			expect((await errorOf(db.posts.insert({ authorId: 1, title: "x", views: 1.5 }))).code).toBe("MTS4005");
-			expect((await errorOf(db.posts.insert({ id: "NOPE", authorId: 1, title: "x" } as never))).code).toBe("MTS4005");
+			expect((await errorOf(db.posts.insert({ authorId: 1, title: "x", views: 1.5 }))).code).toBe("KRF4005");
+			expect((await errorOf(db.posts.insert({ id: "NOPE", authorId: 1, title: "x" } as never))).code).toBe("KRF4005");
 			expect(
 				(await errorOf(db.users.insert({ email: "a@example.com", name: "Ada", createdAt: new Date("nope") }))).code,
-			).toBe("MTS4005");
+			).toBe("KRF4005");
 		});
 	});
 
@@ -225,13 +225,13 @@ describe("agent bug guards (runtime)", () => {
 			const badWrite = await errorOf(
 				db.posts.insert({ authorId: user.id, title: "x", meta: { tags: "no" } as never }),
 			);
-			expect(badWrite.code).toBe("MTS4005");
+			expect(badWrite.code).toBe("KRF4005");
 			const good = await db.posts.insert({ authorId: user.id, title: "x", meta: { tags: ["a"] } });
 			expect(good.meta).toEqual({ tags: ["a"] });
 			const driver = openSqliteDriver(path);
 			driver.run("UPDATE posts SET meta = ? WHERE id = ?", ["{broken", good.id]);
 			driver.close();
-			expect((await errorOf(db.posts.findOne({ where: { id: good.id } }))).code).toBe("MTS4004");
+			expect((await errorOf(db.posts.findOne({ where: { id: good.id } }))).code).toBe("KRF4004");
 			const badSchema = () =>
 				defineSchema({
 					bad: table("bad", { id: id.integer(), meta: json(undefined as never) }),
@@ -252,7 +252,7 @@ describe("agent bug guards (runtime)", () => {
 					{ email: "ok@example.com", name: "Ok" },
 					{ email: "bad@example.com", name: "Bad", role: "owner" as never },
 				]),
-			).rejects.toMatchObject({ code: "MTS4005" });
+			).rejects.toMatchObject({ code: "KRF4005" });
 			expect(await db.users.findMany({ where: { email: "ok@example.com" } })).toHaveLength(0);
 			expect(await db.users.findMany()).toHaveLength(1200);
 		});
@@ -271,16 +271,16 @@ describe("agent bug guards (runtime)", () => {
 		});
 	});
 
-	it("F24 empty update data raises MTS4006", async () => {
+	it("F24 empty update data raises KRF4006", async () => {
 		await withDb(async ({ db }) => {
 			await db.users.insert({ email: "a@example.com", name: "Ada" });
 			const empty = {};
 			const error = await errorOf(db.users.update({ where: { id: 1 }, data: empty as never }));
-			expect(error.code).toBe("MTS4006");
+			expect(error.code).toBe("KRF4006");
 		});
 	});
 
-	it("F35 a legacy or hand-edited row that breaks its column type raises MTS4004", async () => {
+	it("F35 a legacy or hand-edited row that breaks its column type raises KRF4004", async () => {
 		await withDb(async ({ db, path }) => {
 			const user = await db.users.insert({ email: "a@example.com", name: "Ada" });
 			const post = await db.posts.insert({ authorId: user.id, title: "Legacy" });
@@ -288,22 +288,22 @@ describe("agent bug guards (runtime)", () => {
 			driver.run("UPDATE posts SET published = ? WHERE id = ?", [7, post.id]);
 			driver.close();
 			const error = await errorOf(db.posts.findOne({ where: { id: post.id } }));
-			expect(error.code).toBe("MTS4004");
+			expect(error.code).toBe("KRF4004");
 			expect(error.detail.join(" ")).toContain("posts.published");
 		});
 	});
 
-	it("F36 an unreachable database path raises MTS5003", () => {
+	it("F36 an unreachable database path raises KRF5003", () => {
 		const project = makeTempProject();
 		try {
 			const directoryAsDatabase = join(project.dir, "src");
-			let error: MortiseError | undefined;
+			let error: KerfletError | undefined;
 			try {
 				createClient({ schema, database: directoryAsDatabase });
 			} catch (caught) {
-				error = caught as MortiseError;
+				error = caught as KerfletError;
 			}
-			expect(error?.code).toBe("MTS5003");
+			expect(error?.code).toBe("KRF5003");
 			expect(error?.hint).toContain("database path");
 		} finally {
 			project.cleanup();

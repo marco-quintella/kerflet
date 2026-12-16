@@ -1,13 +1,13 @@
 import { mkdtempSync, mkdirSync, rmSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { createClient } from "../packages/mortise/src/client/client.ts";
+import { createClient } from "../packages/kerflet/src/client/client.ts";
 import { randomUUID } from "node:crypto";
-import { defineSchema, id, table, text, timestamp } from "../packages/mortise/src/schema/index.ts";
-import { openSqliteDriver } from "../packages/mortise/src/sqlite/driver.ts";
-import { diffModels } from "../packages/mortise/src/migrate/diff.ts";
-import { emitMigrationSql } from "../packages/mortise/src/migrate/emit.ts";
-import { emptySchemaModel } from "../packages/mortise/src/schema/model.ts";
+import { defineSchema, id, table, text, timestamp } from "../packages/kerflet/src/schema/index.ts";
+import { openSqliteDriver } from "../packages/kerflet/src/sqlite/driver.ts";
+import { diffModels } from "../packages/kerflet/src/migrate/diff.ts";
+import { emitMigrationSql } from "../packages/kerflet/src/migrate/emit.ts";
+import { emptySchemaModel } from "../packages/kerflet/src/schema/model.ts";
 
 const ROOT = resolve(fileURLToPath(new URL(".", import.meta.url)), "..");
 const WORK_ROOT = join(ROOT, "examples", "todo-sqlite", "data");

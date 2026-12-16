@@ -5,10 +5,10 @@
 		"rewriteRelativeImportExtensions": false,
 		"declaration": false,
 		"paths": {
-			"mortise-orm": ["../../packages/mortise/src/index.ts"],
-			"mortise-orm/schema": ["../../packages/mortise/src/schema/index.ts"],
-			"mortise-orm/config": ["../../packages/mortise/src/config/define.ts"],
-			"mortise-orm/lint": ["../../packages/mortise/src/lint/eslint-preset.ts"]
+			"kerflet": ["../../packages/kerflet/src/index.ts"],
+			"kerflet/schema": ["../../packages/kerflet/src/schema/index.ts"],
+			"kerflet/config": ["../../packages/kerflet/src/config/define.ts"],
+			"kerflet/lint": ["../../packages/kerflet/src/lint/eslint-preset.ts"]
 		}
 	},
 	"include": ["./**/*.ts"]

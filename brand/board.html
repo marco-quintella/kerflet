@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Mortise brand board</title>
+<title>Kerflet brand board</title>
 <style>
   :root {
     --ink: #171412;
@@ -95,22 +95,22 @@
   <header>
     <div class="brand">
       <svg viewBox="0 0 64 64" aria-hidden="true"><rect width="64" height="64" rx="13" fill="#171412"/><path d="M10 12H29V23H36V41H29V52H10Z" fill="#F4EFE5"/><path d="M35 12H54V52H35V41H43V23H35Z" fill="#D8A272"/></svg>
-      <span>mortise</span>
+      <span>kerflet</span>
     </div>
-    <div class="meta">brand board v1<br>marco-quintella/mortise</div>
+    <div class="meta">brand board v1<br>marco-quintella/kerflet</div>
   </header>
 
   <div class="hero">
     <h1>The joint<br>holds.</h1>
-    <p class="lede"><strong>Mortise</strong> is the agent-friendly TypeScript ORM. Schema, types, and migrations fit together by construction, and fail loudly at build time when an AI agent edits one side and forgets the other.</p>
+    <p class="lede"><strong>Kerflet</strong> is the agent-friendly TypeScript ORM. Schema, types, and migrations fit together by construction, and fail loudly at build time when an AI agent edits one side and forgets the other.</p>
     <span class="tagline"><i></i>Cut to fit.</span>
   </div>
 
   <section>
     <h2>The name</h2>
     <div class="story">
-      <p>A mortise is the pocket cut into one piece of wood to receive the tenon on another. The joint holds because both pieces are cut to match before they meet.</p>
-      <p>The schema is the mortise. Types, validators, queries, and migrations are cut to fit it. When an agent changes one and forgets the other, <span class="cut">the joint fails at build time</span> instead of going loose in production.</p>
+      <p>A kerf is the narrow cut a saw makes. It decides whether two pieces meet flush or bind. A kerf too wide leaves a gap; a kerf off the line cuts the wrong shape.</p>
+      <p><strong>Kerflet</strong> is a small, exact kerf. The schema is the single plan. Types, validators, queries, and migrations are cut to fit it. When an agent changes one and forgets the other, <span class="cut">the joint fails at build time</span> instead of going loose in production.</p>
     </div>
   </section>
 
@@ -127,7 +127,7 @@
       </div>
       <div class="card">
         <h3>Real checks</h3>
-        <p><code>mortise check</code> replays every migration on a real SQLite database and diffs the result against the schema.</p>
+        <p><code>kerflet check</code> replays every migration on a real SQLite database and diffs the result against the schema.</p>
       </div>
     </div>
   </section>
@@ -154,7 +154,7 @@
       <div>
         <div class="mark-tile light" style="gap:14px;padding:22px 26px;">
           <svg width="40" height="40" viewBox="0 0 64 64" aria-hidden="true"><rect width="64" height="64" rx="13" fill="#171412"/><path d="M10 12H29V23H36V41H29V52H10Z" fill="#F4EFE5"/><path d="M35 12H54V52H35V41H43V23H35Z" fill="#D8A272"/></svg>
-          <span style="font-size:26px;font-weight:600;letter-spacing:-0.02em;">mortise</span>
+          <span style="font-size:26px;font-weight:600;letter-spacing:-0.02em;">kerflet</span>
         </div>
         <div class="mark-note">lockup</div>
       </div>
@@ -176,9 +176,9 @@
   <section>
     <h2>Type</h2>
     <div class="type-row"><span class="sample big">Cut to fit.</span><span class="label">Inter semibold / display</span></div>
-    <div class="type-row"><span class="sample mid">The schema is the mortise.</span><span class="label">Inter medium / 22</span></div>
+    <div class="type-row"><span class="sample mid">A kerf is the cut. A kerflet is the fit.</span><span class="label">Inter medium / 22</span></div>
     <div class="type-row"><span class="sample" style="font-size:16px;">Schema, types, and migrations that fit, and fail loudly when they don't.</span><span class="label">Inter regular / body</span></div>
-    <div class="type-row"><span class="sample mono">MTS3006 replay differs from schema</span><span class="label">ui-monospace / errors</span></div>
+    <div class="type-row"><span class="sample mono">KRF3006 replay differs from schema</span><span class="label">ui-monospace / errors</span></div>
   </section>
 
   <section class="voice">
@@ -186,10 +186,10 @@
     <div class="grid g2">
       <div class="card good">
         <span class="tag">write this</span>
-        <pre>MTS4001  empty where clause
+        <pre>KRF4001  empty where clause
   query: update users set role = ?  (0 conditions)
   fix:   db.users.update({ where: { id }, data: { role } })
-  docs:  .../docs/errors.md#MTS4001</pre>
+  docs:  .../docs/errors.md#krf4001</pre>
       </div>
       <div class="card bad">
         <span class="tag">not this</span>
@@ -204,25 +204,25 @@ try again.</pre>
   <section>
     <h2>CLI</h2>
     <div class="terminal">
-      <pre><span class="dim">$</span> mortise check
-<span class="err">error</span>  MTS3006  database differs from schema
+      <pre><span class="dim">$</span> kerflet check
+<span class="err">error</span>  KRF3006  database differs from schema
 <span class="dim">  missing column   users.bio  (text, nullable)</span>
-<span class="dim">  fix: mortise migrate create --name add-users-bio</span>
+<span class="dim">  fix: kerflet migrate create --name add-users-bio</span>
 
-<span class="dim">$</span> mortise migrate create --name add-users-bio
+<span class="dim">$</span> kerflet migrate create --name add-users-bio
 <span class="tag">migrations/0004_add-users-bio.sql</span>
 
-<span class="dim">$</span> mortise migrate apply
+<span class="dim">$</span> kerflet migrate apply
 <span class="ok">ok</span>  applied 0004_add-users-bio  (1 migration)
 
-<span class="dim">$</span> mortise check
+<span class="dim">$</span> kerflet check
 <span class="ok">ok</span>  schema valid, migrations replay clean, 0 pending</pre>
     </div>
   </section>
 
   <footer>
-    <span>mortise · agent-friendly TypeScript ORM</span>
-    <span>github.com/marco-quintella/mortise</span>
+    <span>kerflet · agent-friendly TypeScript ORM</span>
+    <span>github.com/marco-quintella/kerflet</span>
   </footer>
 
 </div>

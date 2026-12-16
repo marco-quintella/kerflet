@@ -1,15 +1,15 @@
 import { describe, expect, it } from "vitest";
-import { createMigration } from "../../packages/mortise/src/migrate/create.ts";
-import { diffModels, formatDriftLine } from "../../packages/mortise/src/migrate/diff.ts";
-import { emitMigrationSql } from "../../packages/mortise/src/migrate/emit.ts";
-import { applyMigrations } from "../../packages/mortise/src/migrate/apply.ts";
-import { migrationStatus } from "../../packages/mortise/src/migrate/status.ts";
-import { loadMigrationFiles } from "../../packages/mortise/src/migrate/files.ts";
-import { emptySchemaModel } from "../../packages/mortise/src/schema/model.ts";
-import { openSqliteDriver } from "../../packages/mortise/src/sqlite/driver.ts";
-import { introspectModel } from "../../packages/mortise/src/sqlite/introspect.ts";
+import { createMigration } from "../../packages/kerflet/src/migrate/create.ts";
+import { diffModels, formatDriftLine } from "../../packages/kerflet/src/migrate/diff.ts";
+import { emitMigrationSql } from "../../packages/kerflet/src/migrate/emit.ts";
+import { applyMigrations } from "../../packages/kerflet/src/migrate/apply.ts";
+import { migrationStatus } from "../../packages/kerflet/src/migrate/status.ts";
+import { loadMigrationFiles } from "../../packages/kerflet/src/migrate/files.ts";
+import { emptySchemaModel } from "../../packages/kerflet/src/schema/model.ts";
+import { openSqliteDriver } from "../../packages/kerflet/src/sqlite/driver.ts";
+import { introspectModel } from "../../packages/kerflet/src/sqlite/introspect.ts";
 import { createDatabaseFromSchema, DEFAULT_SCHEMA, findCode, makeTempProject, parseEnvelope } from "../helpers.ts";
-import { boolean, defineSchema, enumOf, id, index, integer, table, text, timestamp } from "../../packages/mortise/src/schema/index.ts";
+import { boolean, defineSchema, enumOf, id, index, integer, table, text, timestamp } from "../../packages/kerflet/src/schema/index.ts";
 
 function line(label: string, subject: string, detail: string): string {
 	return `${label.padEnd(16)}${subject.padEnd(18)}(${detail})`;
@@ -39,10 +39,10 @@ describe("migration planner", () => {
 			[
 				'CREATE TABLE "users" (',
 				'  "id" INTEGER PRIMARY KEY,',
-				'  "email" MORTISE_TEXT NOT NULL,',
-				'  "name" MORTISE_TEXT NOT NULL,',
-				'  "role" MORTISE_TEXT_ENUM NOT NULL DEFAULT \'member\',',
-				'  "createdAt" MORTISE_INT_TIME NOT NULL',
+				'  "email" KERFLET_TEXT NOT NULL,',
+				'  "name" KERFLET_TEXT NOT NULL,',
+				'  "role" KERFLET_TEXT_ENUM NOT NULL DEFAULT \'member\',',
+				'  "createdAt" KERFLET_INT_TIME NOT NULL',
 				");",
 				"",
 				'CREATE UNIQUE INDEX "users_email_key" ON "users" ("email");',
@@ -112,7 +112,7 @@ describe("migration planner", () => {
 		expect(forward.supported.map((op) => op.kind).sort()).toEqual(["addColumn", "createIndex"]);
 		expect(forward.unsupported).toEqual([]);
 		const sql = emitMigrationSql(forward, v2);
-		expect(sql).toContain('ALTER TABLE "users" ADD COLUMN "bio" MORTISE_TEXT;');
+		expect(sql).toContain('ALTER TABLE "users" ADD COLUMN "bio" KERFLET_TEXT;');
 		expect(sql).toContain('CREATE INDEX "users_name_idx" ON "users" ("name");');
 
 		const backward = diffModels(v2, v1);
@@ -173,13 +173,13 @@ describe("migration create, apply and status", () => {
 			expect(first.info.operations).toBe(2);
 
 			const second = await createMigration({ schemaPath: project.schemaPath, migrationsDir: project.migrationsDir, name: "again" });
-			expect(second.findings[0]?.code).toBe("MTS3007");
+			expect(second.findings[0]?.code).toBe("KRF3007");
 		} finally {
 			project.cleanup();
 		}
 	});
 
-	it("refuses destructive, altering and rename changes with MTS3005 and write nothing", async () => {
+	it("refuses destructive, altering and rename changes with KRF3005 and write nothing", async () => {
 		const project = makeTempProject({ schema: DEFAULT_SCHEMA });
 		try {
 			expect(project.cli(["migrate", "create", "--name", "init", "--json"]).status).toBe(0);
@@ -188,22 +188,22 @@ describe("migration create, apply and status", () => {
 			const drop = project.cli(["migrate", "create", "--name", "drop-name", "--json"]);
 			expect(drop.status).toBe(1);
 			const dropEnvelope = parseEnvelope(drop.stdout);
-			expect(findCode(dropEnvelope, "MTS3005").detail.join(" ")).toContain("drop column users.name");
+			expect(findCode(dropEnvelope, "KRF3005").detail.join(" ")).toContain("drop column users.name");
 			// rename looks like drop plus add
 			project.writeSchema(DEFAULT_SCHEMA.replace("name: text(),", "displayName: text(),"));
 			const rename = project.cli(["migrate", "create", "--name", "rename-name", "--json"]);
 			expect(rename.status).toBe(1);
 			const renameEnvelope = parseEnvelope(rename.stdout);
 			const renameCodes = renameEnvelope.findings.map((finding) => finding.code);
-			expect(renameCodes).toContain("MTS3005");
-			expect(renameCodes).toContain("MTS3008");
+			expect(renameCodes).toContain("KRF3005");
+			expect(renameCodes).toContain("KRF3008");
 			expect(loadMigrationFiles(project.migrationsDir).files).toHaveLength(1);
 		} finally {
 			project.cleanup();
 		}
 	});
 
-	it("refuses a NOT NULL column without a static default with MTS3008 (F32 planner)", async () => {
+	it("refuses a NOT NULL column without a static default with KRF3008 (F32 planner)", async () => {
 		const project = makeTempProject({ schema: DEFAULT_SCHEMA });
 		try {
 			expect(project.cli(["migrate", "create", "--name", "init", "--json"]).status).toBe(0);
@@ -212,7 +212,7 @@ describe("migration create, apply and status", () => {
 			);
 			const result = project.cli(["migrate", "create", "--name", "add-nickname", "--json"]);
 			expect(result.status).toBe(1);
-			const finding = findCode(parseEnvelope(result.stdout), "MTS3008");
+			const finding = findCode(parseEnvelope(result.stdout), "KRF3008");
 			expect(finding.detail.join(" ")).toContain("table users");
 			expect(finding.detail.join(" ")).toContain("column nickname");
 			expect(loadMigrationFiles(project.migrationsDir).files).toHaveLength(1);
@@ -238,7 +238,7 @@ describe("migration create, apply and status", () => {
 
 			const driver = openSqliteDriver(project.databasePath);
 			try {
-				const ledger = driver.all("SELECT version, name, checksum, applied_at FROM _mortise_migrations", []);
+				const ledger = driver.all("SELECT version, name, checksum, applied_at FROM _kerflet_migrations", []);
 				expect(ledger).toHaveLength(1);
 				expect(ledger[0]?.version).toBe(1);
 				expect(String(ledger[0]?.name)).toBe("init");
@@ -252,7 +252,7 @@ describe("migration create, apply and status", () => {
 		}
 	});
 
-	it("reports edited applied files with MTS3002", async () => {
+	it("reports edited applied files with KRF3002", async () => {
 		const project = makeTempProject({ schema: DEFAULT_SCHEMA });
 		try {
 			await createMigration({ schemaPath: project.schemaPath, migrationsDir: project.migrationsDir, name: "init" });
@@ -260,59 +260,59 @@ describe("migration create, apply and status", () => {
 			const file = loadMigrationFiles(project.migrationsDir).files[0]!;
 			project.writeMigration(file.fileName, `${file.sql}\n-- edited\n`);
 			const status = migrationStatus({ database: project.databasePath, migrations: project.migrationsDir });
-			expect(status.findings.map((finding) => finding.code)).toContain("MTS3002");
+			expect(status.findings.map((finding) => finding.code)).toContain("KRF3002");
 			const apply = applyMigrations({ database: project.databasePath, migrations: project.migrationsDir });
-			expect(apply.findings.map((finding) => finding.code)).toContain("MTS3002");
+			expect(apply.findings.map((finding) => finding.code)).toContain("KRF3002");
 		} finally {
 			project.cleanup();
 		}
 	});
 
-	it("reports numbering gaps and duplicate numbers with MTS3001", () => {
+	it("reports numbering gaps and duplicate numbers with KRF3001", () => {
 		const project = makeTempProject();
 		try {
 			project.writeMigration("0001_a.sql", "SELECT 1;");
 			project.writeMigration("0003_b.sql", "SELECT 1;");
-			expect(loadMigrationFiles(project.migrationsDir).findings[0]?.code).toBe("MTS3001");
+			expect(loadMigrationFiles(project.migrationsDir).findings[0]?.code).toBe("KRF3001");
 			project.writeMigration("0003_c.sql", "SELECT 1;");
 			expect(loadMigrationFiles(project.migrationsDir).findings.some((f) => f.detail.join(" ").includes("duplicate"))).toBe(true);
 			project.writeMigration("0002_x.sql", "SELECT 1;");
-			expect(loadMigrationFiles(project.migrationsDir).findings.some((f) => f.code === "MTS3001")).toBe(true);
+			expect(loadMigrationFiles(project.migrationsDir).findings.some((f) => f.code === "KRF3001")).toBe(true);
 		} finally {
 			project.cleanup();
 		}
 	});
 
-	it("reports a database ahead of the repo with MTS3003", async () => {
+	it("reports a database ahead of the repo with KRF3003", async () => {
 		const project = makeTempProject({ schema: DEFAULT_SCHEMA });
 		try {
 			await createMigration({ schemaPath: project.schemaPath, migrationsDir: project.migrationsDir, name: "init" });
 			applyMigrations({ database: project.databasePath, migrations: project.migrationsDir });
 			const driver = openSqliteDriver(project.databasePath);
-			driver.run("INSERT INTO _mortise_migrations (version, name, checksum, applied_at) VALUES (?, ?, ?, ?)", [9, "ghost", "abc", "2026-01-01T00:00:00.000Z"]);
+			driver.run("INSERT INTO _kerflet_migrations (version, name, checksum, applied_at) VALUES (?, ?, ?, ?)", [9, "ghost", "abc", "2026-01-01T00:00:00.000Z"]);
 			driver.close();
 			const status = migrationStatus({ database: project.databasePath, migrations: project.migrationsDir });
-			expect(status.findings.map((finding) => finding.code)).toContain("MTS3003");
+			expect(status.findings.map((finding) => finding.code)).toContain("KRF3003");
 			expect(status.info.unknown).toEqual(["0009_ghost"]);
 		} finally {
 			project.cleanup();
 		}
 	});
 
-	it("rolls back every pending file when one fails with MTS3009 (F31)", () => {
+	it("rolls back every pending file when one fails with KRF3009 (F31)", () => {
 		const project = makeTempProject();
 		try {
-			project.writeMigration("0001_ok.sql", 'CREATE TABLE "t" ("id" INTEGER PRIMARY KEY, "name" MORTISE_TEXT NOT NULL);');
+			project.writeMigration("0001_ok.sql", 'CREATE TABLE "t" ("id" INTEGER PRIMARY KEY, "name" KERFLET_TEXT NOT NULL);');
 			project.writeMigration("0002_bad.sql", 'CREATE TABLE "u" ("id" INTEGER PRIMARY KEY);\nINSERT INTO "missing_table" ("x") VALUES (1);');
 			const result = applyMigrations({ database: project.databasePath, migrations: project.migrationsDir });
-			expect(result.findings[0]?.code).toBe("MTS3009");
+			expect(result.findings[0]?.code).toBe("KRF3009");
 			expect(result.findings[0]?.detail[0]).toBe("file 0002_bad.sql");
 			const driver = openSqliteDriver(project.databasePath);
 			try {
-				const tables = driver.all("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' AND name <> '_mortise_migrations'", []);
+				const tables = driver.all("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' AND name <> '_kerflet_migrations'", []);
 				expect(tables).toEqual([]);
-				expect(driver.all("SELECT name FROM sqlite_master WHERE type = 'table' AND name = '_mortise_migrations'", [])).toHaveLength(1);
-				expect(driver.all("SELECT * FROM _mortise_migrations", [])).toEqual([]);
+				expect(driver.all("SELECT name FROM sqlite_master WHERE type = 'table' AND name = '_kerflet_migrations'", [])).toHaveLength(1);
+				expect(driver.all("SELECT * FROM _kerflet_migrations", [])).toEqual([]);
 			} finally {
 				driver.close();
 			}
@@ -321,7 +321,7 @@ describe("migration create, apply and status", () => {
 		}
 	});
 
-	it("runs the MTS3008 precondition against tables with rows before SQL (F32 apply)", async () => {
+	it("runs the KRF3008 precondition against tables with rows before SQL (F32 apply)", async () => {
 		const project = makeTempProject({ schema: DEFAULT_SCHEMA });
 		try {
 			await createMigration({ schemaPath: project.schemaPath, migrationsDir: project.migrationsDir, name: "init" });
@@ -329,9 +329,9 @@ describe("migration create, apply and status", () => {
 			const driver = openSqliteDriver(project.databasePath);
 			driver.run("INSERT INTO users (email, name, role, createdAt) VALUES (?, ?, ?, ?)", ["a@example.com", "Ada", "member", 1]);
 			driver.close();
-			project.writeMigration("0002_add-nickname.sql", 'ALTER TABLE "users" ADD COLUMN "nickname" MORTISE_TEXT NOT NULL;');
+			project.writeMigration("0002_add-nickname.sql", 'ALTER TABLE "users" ADD COLUMN "nickname" KERFLET_TEXT NOT NULL;');
 			const result = applyMigrations({ database: project.databasePath, migrations: project.migrationsDir });
-			expect(result.findings[0]?.code).toBe("MTS3008");
+			expect(result.findings[0]?.code).toBe("KRF3008");
 			expect(result.findings[0]?.detail.join(" ")).toContain("rows 1");
 			const status = migrationStatus({ database: project.databasePath, migrations: project.migrationsDir });
 			expect(status.info.pending).toEqual(["0002_add-nickname"]);
