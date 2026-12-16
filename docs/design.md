@@ -1,0 +1,358 @@
+# Design
+
+This document is the v0.1 contract. It records the decisions the scope plan depends on. When a rule changes, change it here first, then update the plan and the code in the same wave.
+
+## Tenets
+
+1. One schema, no generate step. TypeScript derives row types from the schema module. Nothing is emitted, so nothing can go stale.
+2. One way to do each thing. No second query style, no lazy loading, no `db push`. Fewer idioms give an agent fewer wrong patterns to copy.
+3. Explicit over implicit. Relation loads are named. Writes name their columns. `update` and `delete` name their `where`.
+4. Fail at the earliest gate. Types first, then `mortise check`, then migration preconditions, then the runtime boundary.
+5. Diagnostics an agent can act on. Every failure has a stable code, a one-line message, detail lines, a fix command, and a docs link.
+6. The migration history is the database. Diffs and drift checks replay the real migration files in SQLite and read the schema back. There are no snapshot files to drift.
+7. Zero runtime dependencies. The package uses Node built-ins only.
+
+## Runtime
+
+| Item | v0.1 requirement |
+| --- | --- |
+| Node.js | 22.18 or newer on the 22 line, or 24 or newer |
+| Modules | ESM only |
+| TypeScript | 5.8 or newer, `erasableSyntaxOnly` on, `.ts` import extensions, `rewriteRelativeImportExtensions` for builds |
+| SQLite | `node:sqlite` (`DatabaseSync`), no native module |
+| Runtime dependencies | none |
+
+Node 22.18 runs erasable TypeScript without a loader, and `node:sqlite` ships in the binary. The CLI imports `mortise.config.ts` and `schema.ts` directly. Schema and config files use erasable syntax only.
+
+## Module map
+
+```
+packages/mortise/src/
+  schema/      model, builders, parse, defineSchema     export ./schema
+  codec/       column kinds, encode, validate, decode, row parse
+  query/       query plan types, where compiler, SQL compile for SQLite
+  client/      createClient, per-client queue, transaction context, raw sql
+  sqlite/      driver over node:sqlite, introspection
+  migrate/     diff, emit, checksum, ledger, apply, status
+  check/       runCheck: schema, replay, drift, live database, pending
+  cli/         argument parsing, config load, commands, output, exit codes
+  lint/        ESLint flat preset                               export ./lint
+  errors.ts    MTS codes, MortiseError, docs URLs
+  index.ts     public runtime exports                           export .
+```
+
+Dependency rule: `schema`, `codec`, `query`, `migrate`, and `check` are pure functions over data. Only `sqlite/driver.ts` imports `node:sqlite`. Only `cli/` touches the file system for config and output. A module never imports from `cli/`.
+
+## Core data model
+
+### Schema model
+
+```ts
+type SchemaModel = {
+	readonly tables: ReadonlyMap<string, TableModel>;
+};
+
+type TableModel = {
+	readonly name: string;
+	readonly columns: readonly ColumnModel[];
+	readonly primaryKey: 'id';
+	readonly indexes: readonly IndexModel[];
+	readonly foreignKeys: readonly ForeignKeyModel[];
+};
+
+type ColumnKind =
+	| 'text' | 'integer' | 'real' | 'boolean'
+	| 'timestamp' | 'uuid' | 'json' | 'enum';
+
+type ColumnModel = {
+	readonly name: string;
+	readonly kind: ColumnKind;
+	readonly nullable: boolean;
+	readonly hasDefault: boolean;
+	readonly enumValues?: readonly string[];  // enum only
+	readonly unique: boolean;
+	readonly parser?: (raw: unknown) => unknown; // json only
+};
+
+type ForeignKeyModel = {
+	readonly column: string;
+	readonly table: string;
+	readonly onDelete: 'cascade' | 'restrict' | 'set null';
+	readonly relation: string;  // forward name on this table
+	readonly inverse: string;   // name on the target table
+};
+
+type IndexModel = {
+	readonly name: string;
+	readonly columns: readonly string[];
+	readonly unique: boolean;
+};
+```
+
+The schema parser builds this model from the builders and raises `MTS1xxx` for every rule it breaks. The model is the only input to the SQL compiler, the type helpers, the diff, and the introspection comparison. Functions such as `parser` stay in memory only.
+
+### Column kinds
+
+| Kind | TypeScript value | SQLite declared type | Stored as |
+| --- | --- | --- | --- |
+| text | `string` | `MORTISE_TEXT` | UTF-8 text |
+| integer | `number` | `MORTISE_INT` | 64-bit integer, safe integers only |
+| real | `number` | `MORTISE_REAL` | finite float |
+| boolean | `boolean` | `MORTISE_INT_BOOL` | `0` or `1` |
+| timestamp | `Date` | `MORTISE_INT_TIME` | UTC milliseconds since epoch |
+| uuid | `string` | `MORTISE_TEXT_UUID` | canonical lowercase UUID |
+| enum | union of literals | `MORTISE_TEXT_ENUM` | one of the declared strings |
+| json | parser return type | `MORTISE_TEXT_JSON` | JSON text, validated by the parser |
+
+The `MORTISE_*` type names are valid SQLite type names with the affinity each kind needs: `TEXT` affinity for text kinds, `INT` affinity for integer kinds, `REAL` affinity for reals. Reading them back through `PRAGMA table_info` returns the kind exactly, so a kind change such as `text()` to `enumOf(...)` shows up as drift.
+
+Rule: Mortise owns the schema of the database file it points at. Tables written by other tools show up as extra tables in drift reports. Point Mortise at its own database or make the other tool write through migrations.
+
+Defaults are evaluated by the client on insert. `defaultNow()` resolves to `Date.now()` at insert time, so the schema diff never compares defaults. When the planner adds a NOT NULL column to an existing table, it emits the SQL `DEFAULT` clause from the static default.
+
+### Query plan and conditions
+
+```ts
+type QueryPlan =
+	| { kind: 'select'; table: string; columns: readonly string[]; where?: Condition; orderBy: readonly OrderTerm[]; limit?: number; offset?: number }
+	| { kind: 'insert'; table: string; values: Readonly<Record<string, unknown>> }
+	| { kind: 'insertMany'; table: string; rows: readonly Readonly<Record<string, unknown>>[] }
+	| { kind: 'update'; table: string; set: Readonly<Record<string, unknown>>; where: Condition }
+	| { kind: 'delete'; table: string; where: Condition };
+
+type Condition =
+	| { op: 'cmp'; column: string; operator: '=' | '!=' | '<' | '<=' | '>' | '>=' | 'like'; value: unknown }
+	| { op: 'in'; column: string; values: readonly unknown[]; negate: boolean }
+	| { op: 'null'; column: string; equals: boolean }
+	| { op: 'and'; terms: readonly Condition[] }
+	| { op: 'or'; terms: readonly Condition[] };
+
+type OrderTerm = { column: string; direction: 'asc' | 'desc' };
+```
+
+`compileSqlite(plan, model)` returns `{ sql, params }`. Every identifier comes from the schema model after the identifier check, and is quoted. Every value becomes a `?` parameter. A value never appears in the SQL text.
+
+Runtime guards in the compiler: `update` and `delete` with no condition throw `MTS4001`, and `update` with an empty `set` throws `MTS4006`. `where` with no key and no `or` also throws `MTS4001`.
+
+### Relations
+
+Relations come from foreign keys on `id` columns.
+
+- Forward relation: on the table that holds the foreign key. The name is the column name without the `Id` suffix, or the column name when it has no suffix. The value is the target row or `null` when the key is null.
+- Inverse relation: on the target table. The name is the source table name by default.
+- Both names can be overridden with `relation` and `inverse` in `.references()`.
+
+`with` loads one level. For each requested relation the client runs one extra query with `WHERE key IN (?, ...)`, where the keys are the distinct ids from the parent rows. A `with` at the parent level costs one query per relation, never one per row. Nested `with` is a compile error and throws `MTS4002` at runtime.
+
+## Type-level contract
+
+Types are derived from the schema module through `defineSchema`. The exported helpers are `InferSelect<Table>`, `InferInsert<Table>`, `TableId<Table>`, `Client<Schema>`, and the builders under `mortise-orm/schema`.
+
+| Rule | Compile-time result |
+| --- | --- |
+| Select row | Every column with its TypeScript value. Nullable column adds `\| null`. Timestamp is `Date`. Json is the parser return type. |
+| Insert object | Required keys are columns with no default, no auto id, and not nullable. Keys that are not columns are errors. |
+| Id columns | Row values carry a brand, `UserId` or `PostId`. Where and insert inputs accept the brand or the plain `number` or `string`, so literals work and derived values stay checked. Passing a `PostId` where a `UserId` belongs is an error. |
+| `where` | At least one key among the filterable columns and `or`. `{}` is an error. Nullable columns accept `null` for `IS NULL`. |
+| Filter operators | text: value, `in`, `notIn`, `like`. integer and real: value, `in`, `notIn`, `gt`, `gte`, `lt`, `lte`. timestamp: the same operators with `Date`. boolean: value, `in`, `notIn`. enum: declared literals, `in`, `notIn`. json columns are not filterable. |
+| `orderBy` | Array of `{ column: 'asc' \| 'desc' }`. Paged queries need it. |
+| Paging | `limit` or `offset` present requires `orderBy`. `offset` requires `limit`. `limit` is an integer of 1 or more. |
+| `with` | Keys are relation names of that table. Nested keys are errors. Forward relation is `Target \| null` when the key column is nullable. Inverse relation is `Target[]`. |
+| `update` `data` | At least one writable column. `id` is not writable. |
+
+Proof lives in `tests/types/`. Each rule has a positive fixture and a `@ts-expect-error` fixture. The acceptance script removes one marker at random and requires `tsc` to fail.
+
+## Schema DSL
+
+```ts
+// src/db/schema.ts
+import { defineSchema, table, id, text, integer, boolean, timestamp, json, enumOf, index } from 'mortise-orm/schema';
+
+const parsePostMeta = (raw: unknown): PostMeta => {
+	if (typeof raw !== 'object' || raw === null) throw new Error('post meta must be an object');
+	return raw as PostMeta;
+};
+
+export const users = table('users', {
+	id: id.integer(),
+	email: text().unique(),
+	name: text(),
+	role: enumOf('admin', 'member').default('member'),
+	createdAt: timestamp().defaultNow(),
+});
+
+export const posts = table('posts', {
+	id: id.uuid(),
+	authorId: integer().references('users', { onDelete: 'cascade' }),
+	title: text(),
+	published: boolean().default(false),
+	meta: json(parsePostMeta).nullable(),
+	createdAt: timestamp().defaultNow(),
+}, [index('posts_author_created_idx', ['authorId', 'createdAt'])]);
+
+export default defineSchema({ users, posts });
+```
+
+Rules:
+
+- Every table has exactly one primary key column named `id`, built with `id.integer()` or `id.uuid()`.
+- Every other column is built with `text()`, `integer()`, `real()`, `boolean()`, `timestamp()`, `json(parser)`, or `enumOf(...values)`.
+- A column is NOT NULL unless `.nullable()` is present.
+- `.default(value)`, `.defaultNow()`, and auto ids make the insert key optional. `.defaultNow()` exists on `timestamp()` only.
+- `.unique()` creates a unique index named `<table>_<column>_key`.
+- `.references(table, options)` is valid on `integer()` when the target id is `id.integer()`, and on `text()` when the target id is `id.uuid()`. `onDelete` defaults to `restrict`. `relation` and `inverse` default as described under Relations.
+- `index(name, columns)` takes columns of the same table.
+- Table and column names match `[a-z_][a-z0-9_]*`.
+
+## Client API
+
+```ts
+import { createClient } from 'mortise-orm';
+import schema from './db/schema';
+
+const db = createClient({ schema, database: process.env.DATABASE_PATH ?? './data/app.db' });
+```
+
+| Call | Returns |
+| --- | --- |
+| `db.users.findMany({ where?, orderBy?, limit?, offset?, with? })` | `Promise<User[]>` |
+| `db.users.findOne({ where, orderBy?, with? })` | `Promise<User \| null>` |
+| `db.users.insert({ email, name })` | `Promise<User>` |
+| `db.users.insertMany([...])` | `Promise<User[]>`, one statement in one transaction |
+| `db.users.update({ where, data })` | `Promise<User[]>`, the updated rows |
+| `db.users.delete({ where })` | `Promise<User[]>`, the deleted rows |
+| `db.transaction(async (tx) => result)` | `Promise<typeof result>` |
+| `db.sql\`...\`.all()` / `.get()` / `.run()` | `Promise<unknown[]>`, `Promise<unknown>`, `Promise<{ changes: number }>` |
+| `db.close()` | `Promise<void>` |
+
+`tx` has the same table and `sql` methods as `db`.
+
+Transactions:
+
+- One client keeps one queue. Operations wait in arrival order, and `transaction()` holds the queue until its callback settles.
+- The callback runs inside an async context. Calling the same `db` inside the callback throws `MTS4008`, because the call would wait on the open transaction. Call `tx` instead.
+- A transaction inside a transaction callback throws `MTS4003`.
+- `BEGIN IMMEDIATE` opens the transaction. Commit on resolve, `ROLLBACK` on throw, and the error propagates.
+
+Errors: every rejection from the client is a `MortiseError` with `code`, `message`, `detail`, `hint`, `docs`, and `cause` for driver errors. SQLite rejections carry `MTS4007` and the constraint name in `detail`. The full table lives in [errors.md](errors.md).
+
+## CLI
+
+Config file at the project root:
+
+```ts
+// mortise.config.ts
+import { defineConfig } from 'mortise-orm/config';
+
+export default defineConfig({
+	schema: './src/db/schema.ts',
+	database: './data/app.db',
+	migrations: './migrations',
+});
+```
+
+All three fields are optional paths with those defaults. A path is resolved from the config file directory.
+
+| Command | Flags | Purpose |
+| --- | --- | --- |
+| `mortise check` | `--json`, `--config <path>`, `--offline` | Run the full gate |
+| `mortise migrate create` | `--name <slug>`, `--json` | Diff schema against replayed migrations and write `NNNN_slug.sql` |
+| `mortise migrate apply` | `--json` | Apply pending migrations in one transaction |
+| `mortise migrate status` | `--json` | List applied, pending, and unknown migrations |
+| `mortise doctor` | `--json` | Print resolved config, Node version, database file state |
+
+Exit codes:
+
+| Code | Meaning |
+| --- | --- |
+| 0 | Success, no error findings |
+| 1 | At least one error finding with an `MTS` code |
+| 2 | Bad usage: unknown command, unknown flag, missing required flag |
+| 70 | Unexpected exception with no `MTS` code |
+
+`--json` prints one JSON document on stdout and nothing else. Human output goes to stdout with `error`, `warn`, or `ok` prefixes.
+
+JSON envelope:
+
+```json
+{
+	"ok": true,
+	"command": "check",
+	"findings": [],
+	"info": {
+		"schemaTables": 2,
+		"migrationFiles": 4,
+		"replayed": true,
+		"databaseChecked": true,
+		"pending": 0
+	}
+}
+```
+
+`info` keys per command: `check` as above, `migrate create` `{ "file": "migrations/0005_add-users-bio.sql", "operations": 1 }`, `migrate apply` `{ "applied": ["0004_add-users-bio"], "totalApplied": 4 }`, `migrate status` `{ "applied": [], "pending": [], "unknown": [] }`, `doctor` `{ "node": "v22.18.0", "nodeOk": true, "configPath": "", "schemaPath": "", "databasePath": "", "databaseExists": false }`.
+
+Human output:
+
+```
+error  MTS3006  database differs from schema
+  src/db/schema.ts:12
+  missing column   users.bio  (text, nullable)
+  fix: mortise migrate create --name add-users-bio
+  docs: https://github.com/marco-quintella/mortise/blob/main/docs/errors.md#mts3006
+```
+
+### What `check` runs, in order
+
+1. Load config, then import the schema module, then parse the schema (`MTS5xxx`, `MTS1xxx`).
+2. List `migrations/*.sql`. Require numbers 0001 to N with no gaps or repeats (`MTS3001`).
+3. Open an in-memory SQLite database, apply every file in order inside one transaction, record checksums in an in-memory ledger (`MTS3009`).
+4. Introspect the replayed database and diff it against the schema model (`MTS3006`).
+5. Unless `--offline`: if the configured database file exists, open it, read `_mortise_migrations`, and report edited files (`MTS3002`), unknown versions (`MTS3003`), pending files (`MTS3004`), and a live schema diff (`MTS3006`). A missing database file is not a finding; the replay in step 4 already covers the schema.
+6. Return findings and info. Exit 1 when any finding is an error.
+
+### Migration files
+
+- Name: `NNNN_slug.sql`, `NNNN` from `0001`, `slug` in `[a-z0-9][a-z0-9_-]*`.
+- Content: plain SQLite SQL in UTF-8 with LF line endings. No down section in v0.1.
+- Checksum: SHA-256 of the file bytes after CRLF to LF normalization.
+- Ledger table: `_mortise_migrations(version INTEGER PRIMARY KEY, name TEXT NOT NULL, checksum TEXT NOT NULL, applied_at TEXT NOT NULL)`. `applied_at` is an ISO-8601 UTC string.
+
+`migrate create`:
+
+1. Replay the existing files in an in-memory database and introspect it.
+2. Diff the result against the schema model.
+3. Supported automatic changes: create table, add column, create index, drop index. A NOT NULL column without a static default on a table with rows raises `MTS3008`.
+4. Any drop table, drop column, kind change, nullability tightening, or foreign key change raises `MTS3005` and writes nothing. A human writes that file.
+5. No difference raises `MTS3007`.
+6. Write one file with deterministic bytes: operations sorted by table and column, uppercase SQL keywords, two-space indentation, trailing semicolons, no timestamps.
+
+`migrate apply`:
+
+1. Validate the ledger against the files (`MTS3001`, `MTS3002`, `MTS3003`).
+2. Run preconditions for each pending file (`MTS3008`).
+3. Open one transaction with `BEGIN IMMEDIATE`, execute each pending file in order, insert its ledger row, then commit. Any error rolls back everything and reports `MTS3009` with the file name and the SQLite message.
+
+## Determinism
+
+- Identical schema and migration history produce identical migration bytes. The emitter sorts every list.
+- No generated files, snapshots, or timestamps in output files.
+- Checksums normalize line endings only.
+- JSON output keeps a fixed key order so snapshot tests and agents can diff it.
+
+## Deliberately absent
+
+| Feature | Status | Reason |
+| --- | --- | --- |
+| Code generation or generated clients | Never | Nothing to regenerate, nothing to go stale. `tsc` reads the schema module. |
+| Lazy relations | Never | Lazy loading causes N+1 queries. `with` is explicit and batched. |
+| `db push` or auto-sync | Never | Schema changes go through a reviewed migration file. |
+| Destructive SQL generation | Never | A human writes drops and alters. Mortise verifies the result. |
+| Down migrations | No | Roll forward with a new migration. |
+| Upsert | v0.2 | Adds a second write path. Revisit with evidence. |
+| Nested `with` | v0.2 | Types and queries stay simple at one level in v0.1. |
+| Nested transactions and savepoints | v0.2 | `MTS4003` points at restructuring the unit. |
+| Natural and composite primary keys | Later | One `id` column per table keeps ids, relations, and types simple. |
+| `select` narrowing, aggregates, `groupBy` | v0.2 or later | Not needed to prove the thesis. |
+| Postgres driver | v0.2 | The driver seam and async client exist for it. |
+| `mortise init` scaffolding | v0.2 | The quickstart is three files. |
+| Agent evaluation harness | v0.2 | v0.1 proves each gate with the failure-mode tests. |
