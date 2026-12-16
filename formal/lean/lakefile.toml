@@ -1,0 +1,7 @@
+name = "kerflet_formal"
+version = "0.1.0"
+defaultTargets = ["Kerflet"]
+
+[[lean_lib]]
+name = "Kerflet"
+roots = ["Kerflet"]

@@ -1,0 +1,50 @@
+{
+  "name": "kerflet",
+  "version": "0.1.0",
+  "description": "The agent-friendly TypeScript ORM. Schema, types, and migrations that fit, and fail loudly when they don't.",
+  "license": "MIT",
+  "type": "module",
+  "engines": {
+    "node": ">=22.18"
+  },
+  "bin": {
+    "kerflet": "./dist/cli/main.js"
+  },
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./schema": {
+      "types": "./dist/schema/index.d.ts",
+      "default": "./dist/schema/index.js"
+    },
+    "./config": {
+      "types": "./dist/config/define.d.ts",
+      "default": "./dist/config/define.js"
+    },
+    "./lint": {
+      "types": "./dist/lint/eslint-preset.d.ts",
+      "default": "./dist/lint/eslint-preset.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  },
+  "peerDependencies": {
+    "typescript-eslint": ">=8.0.0"
+  },
+  "peerDependenciesMeta": {
+    "typescript-eslint": {
+      "optional": true
+    }
+  },
+  "devDependencies": {
+    "@types/node": "22.20.8",
+    "typescript": "5.9.3"
+  }
+}

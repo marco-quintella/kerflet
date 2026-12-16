@@ -1,7 +1,0 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 80" width="300" height="80" role="img" aria-label="Mortise">
-  <title>Mortise</title>
-  <rect x="8" y="8" width="64" height="64" rx="13" fill="#F4EFE5"/>
-  <path d="M18 20H37V31H44V49H37V60H18Z" fill="#171412"/>
-  <path d="M43 20H62V60H43V49H51V31H43Z" fill="#8A5B38"/>
-  <text x="88" y="53" font-family="Inter, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="40" font-weight="600" letter-spacing="-0.5" fill="#F4EFE5">mortise</text>
-</svg>

@@ -1,0 +1,38 @@
+{
+  "ident": [
+    { "input": "users", "valid": true },
+    { "input": "user_name", "valid": true },
+    { "input": "_hidden", "valid": true },
+    { "input": "user2", "valid": true },
+    { "input": "_", "valid": true },
+    { "input": "a1_b2", "valid": true },
+    { "input": "Users", "valid": false },
+    { "input": "", "valid": false },
+    { "input": "1user", "valid": false },
+    { "input": "user-name", "valid": false },
+    { "input": "café", "valid": false },
+    { "input": "userName", "valid": true }
+  ],
+  "whereGuard": [
+    { "input": {}, "valid": false },
+    { "input": { "or": [] }, "valid": false },
+    { "input": { "or": [{ "title": "x" }] }, "valid": true },
+    { "input": { "title": "x" }, "valid": true },
+    { "input": { "or": [{}] }, "valid": false }
+  ],
+  "updateGuard": [
+    { "input": { "set": ["name"], "where": { "id": 1 } }, "valid": true },
+    { "input": { "set": [], "where": { "id": 1 } }, "valid": false }
+  ],
+  "boolean": [
+    { "value": true, "encoded": 1 },
+    { "value": false, "encoded": 0 }
+  ],
+  "timestamp": [
+    { "ms": 0, "valid": true },
+    { "ms": 8640000000000000, "valid": true },
+    { "ms": -8640000000000000, "valid": true },
+    { "ms": 8640000000000001, "valid": false },
+    { "ms": -8640000000000001, "valid": false }
+  ]
+}

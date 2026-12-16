@@ -1,0 +1,325 @@
+import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
+import { join } from "node:path";
+import { describe, expect, it } from "vitest";
+import { createClientWithDriver } from "../../packages/kerflet/src/client/client.ts";
+import type { Client } from "../../packages/kerflet/src/client/types.ts";
+import { KerfletError } from "../../packages/kerflet/src/errors.ts";
+import { boolean, defineSchema, enumOf, id, index, integer, table, text, timestamp } from "../../packages/kerflet/src/schema/index.ts";
+import { openSqliteDriver } from "../../packages/kerflet/src/sqlite/driver.ts";
+import {
+	countingDriver,
+	createDatabaseFromSchema,
+	EXAMPLE_DIR,
+	makeTempProject,
+	type CountingDriver,
+} from "../helpers.ts";
+
+const schema = defineSchema({
+	users: table("users", {
+		id: id.integer(),
+		email: text().unique(),
+		name: text(),
+		bio: text().nullable(),
+		role: enumOf("admin", "member").default("member"),
+		createdAt: timestamp().defaultNow(),
+	}),
+	posts: table(
+		"posts",
+		{
+			id: id.uuid(),
+			authorId: integer().references("users", { onDelete: "cascade" }),
+			title: text(),
+			published: boolean().default(false),
+			createdAt: timestamp().defaultNow(),
+		},
+		[index("posts_author_created_idx", ["authorId", "createdAt"])],
+	),
+});
+
+type Db = Client<typeof schema>;
+
+async function withClient<T>(fn: (context: { db: Db; spy: CountingDriver }) => Promise<T>): Promise<T> {
+	mkdirSync(join(EXAMPLE_DIR, "data"), { recursive: true });
+	const dir = mkdtempSync(join(EXAMPLE_DIR, "data", "client-"));
+	const path = join(dir, "app.db");
+	createDatabaseFromSchema(path, schema.model);
+	const spy = countingDriver(openSqliteDriver(path));
+	const db = createClientWithDriver({ schema, database: path }, spy.driver);
+	try {
+		return await fn({ db, spy });
+	} finally {
+		await db.close().catch(() => undefined);
+		rmSync(dir, { recursive: true, force: true });
+	}
+}
+
+async function rejectsWithCode(promise: Promise<unknown>, code: string): Promise<KerfletError> {
+	try {
+		await promise;
+	} catch (error) {
+		if (error instanceof KerfletError) {
+			expect(error.code).toBe(code);
+			expect(error.hint).not.toBe("");
+			return error;
+		}
+		throw error;
+	}
+	throw new Error(`expected rejection with ${code}`);
+}
+
+async function seed(db: Db): Promise<{ adaId: number; bobId: number }> {
+	const ada = await db.users.insert({ email: "ada@example.com", name: "Ada" });
+	const bob = await db.users.insert({ email: "bob@example.com", name: "Bob", role: "admin" });
+	await db.posts.insert({ authorId: ada.id, title: "First" });
+	await db.posts.insert({ authorId: ada.id, title: "Second", published: true });
+	await db.posts.insert({ authorId: bob.id, title: "Third" });
+	return { adaId: ada.id, bobId: bob.id };
+}
+
+describe("client runtime", () => {
+	it("runs the full CRUD lifecycle with defaults, brands and parsed rows", async () => {
+		await withClient(async ({ db }) => {
+			const user = await db.users.insert({ email: "ada@example.com", name: "Ada" });
+			expect(typeof user.id).toBe("number");
+			expect(user.role).toBe("member");
+			expect(user.bio).toBeNull();
+			expect(user.createdAt).toBeInstanceOf(Date);
+
+			const post = await db.posts.insert({ authorId: user.id, title: "Hello" });
+			expect(post.id).toMatch(/^[0-9a-f-]{36}$/);
+			expect(post.published).toBe(false);
+
+			const found = await db.posts.findOne({ where: { id: post.id } });
+			expect(found?.title).toBe("Hello");
+
+			const updated = await db.posts.update({ where: { id: post.id }, data: { published: true } });
+			expect(updated).toHaveLength(1);
+			expect(updated[0]?.published).toBe(true);
+
+			const removed = await db.posts.delete({ where: { id: post.id } });
+			expect(removed).toHaveLength(1);
+			expect(await db.posts.findMany()).toHaveLength(0);
+		});
+	});
+
+	it("filters, orders and pages deterministically", async () => {
+		await withClient(async ({ db }) => {
+			const { adaId } = await seed(db);
+			const page = await db.posts.findMany({
+				where: { authorId: adaId },
+				orderBy: [{ createdAt: "desc" }, { id: "asc" }],
+				limit: 1,
+				offset: 1,
+			});
+			expect(page).toHaveLength(1);
+			const all = await db.posts.findMany({ where: { authorId: adaId }, orderBy: [{ title: "asc" }] });
+			expect(all.map((row) => row.title)).toEqual(["First", "Second"]);
+
+			const like = await db.users.findMany({ where: { email: { like: "ada%" } } });
+			expect(like.map((row) => row.name)).toEqual(["Ada"]);
+			const or = await db.users.findMany({ where: { or: [{ name: "Ada" }, { role: "admin" }] }, orderBy: [{ id: "asc" }] });
+			expect(or.map((row) => row.name)).toEqual(["Ada", "Bob"]);
+			const none = await db.users.findMany({ where: { id: { in: [] } } });
+			expect(none).toEqual([]);
+			const missing = await db.users.findOne({ where: { id: 999 } });
+			expect(missing).toBeNull();
+		});
+	});
+
+	it("loads one relation level with one extra query (F09)", async () => {
+		await withClient(async ({ db, spy }) => {
+			const { adaId } = await seed(db);
+			spy.queries.length = 0;
+			const posts = await db.posts.findMany({
+				where: { authorId: adaId },
+				orderBy: [{ title: "asc" }],
+				with: { author: true },
+			});
+			expect(posts).toHaveLength(2);
+			expect(posts[0]?.author?.name).toBe("Ada");
+			expect(posts[0]?.author?.email).toBe("ada@example.com");
+			expect(spy.queries).toHaveLength(2);
+
+			spy.queries.length = 0;
+			const users = await db.users.findMany({ orderBy: [{ id: "asc" }], with: { posts: true } });
+			expect(users[0]?.posts.map((post) => post.title).toSorted()).toEqual(["First", "Second"]);
+			expect(users[1]?.posts.map((post) => post.title).toSorted()).toEqual(["Third"]);
+			expect(spy.queries).toHaveLength(2);
+		});
+	});
+
+	it("rejects nested with and unknown relations at runtime", async () => {
+		await withClient(async ({ db }) => {
+			const { adaId } = await seed(db);
+			const error = await rejectsWithCode(
+				db.posts.findMany({ where: { authorId: adaId }, with: { author: { with: { posts: true } } } as never }),
+				"KRF4002",
+			);
+			expect(error.detail.join(" ")).toContain("one relation level");
+			await rejectsWithCode(
+				db.posts.findMany({ with: { editor: true } as never }),
+				"KRF4005",
+			);
+		});
+	});
+
+	it("guards update and delete against empty where and empty data (F15, F16, F24)", async () => {
+		await withClient(async ({ db }) => {
+			await seed(db);
+			const emptyWhere = {};
+			await rejectsWithCode(db.users.update({ where: emptyWhere as never, data: { name: "x" } }), "KRF4001");
+			await rejectsWithCode(db.users.delete({ where: emptyWhere as never }), "KRF4001");
+			await rejectsWithCode(db.users.update({ where: { id: 1 }, data: {} as never }), "KRF4006");
+			expect(await db.users.findMany()).toHaveLength(2);
+		});
+	});
+
+	it("validates write values and maps constraint failures (F19, F20, KRF4007)", async () => {
+		await withClient(async ({ db }) => {
+			await seed(db);
+			const bad = await rejectsWithCode(
+				db.users.insert({ email: "c@example.com", name: "Cy", role: "owner" as never }),
+				"KRF4005",
+			);
+			expect(bad.detail[0]).toBe("column users.role");
+			await rejectsWithCode(db.users.insert({ email: "ada@example.com", name: "Copy" }), "KRF4007");
+			await rejectsWithCode(db.posts.insert({ authorId: 99999, title: "Orphan" }), "KRF4007");
+		});
+	});
+
+	it("commits on resolve and rolls back on throw (F17)", async () => {
+		await withClient(async ({ db, spy }) => {
+			const result = await db.transaction(async (tx) => {
+				const user = await tx.users.insert({ email: "tx@example.com", name: "Tx" });
+				return user.id;
+			});
+			expect(typeof result).toBe("number");
+			expect(await db.users.findMany()).toHaveLength(1);
+
+			await expect(
+				db.transaction(async (tx) => {
+					await tx.users.insert({ email: "rollback@example.com", name: "Gone" });
+					throw new Error("boom");
+				}),
+			).rejects.toThrow("boom");
+			expect(await db.users.findMany()).toHaveLength(1);
+			expect(spy.log.some((entry) => entry.startsWith("exec:BEGIN IMMEDIATE"))).toBe(true);
+			expect(spy.log.some((entry) => entry.startsWith("exec:ROLLBACK"))).toBe(true);
+		});
+	});
+
+	it("rejects a db call inside a transaction callback with KRF4008 and rolls back (F19)", async () => {
+		await withClient(async ({ db }) => {
+			const error = await rejectsWithCode(
+				db.transaction(async (tx) => {
+					await tx.users.insert({ email: "a@example.com", name: "A" });
+					await db.users.findMany();
+				}),
+				"KRF4008",
+			);
+			expect(error.detail.join(" ")).toContain("tx");
+			expect(await db.users.findMany()).toHaveLength(0);
+		});
+	});
+
+	it("rejects a nested transaction with KRF4003 (F18)", async () => {
+		await withClient(async ({ db }) => {
+			await rejectsWithCode(
+				db.transaction(async () => db.transaction(async () => 1)),
+				"KRF4003",
+			);
+			expect(await db.users.findMany()).toHaveLength(0);
+		});
+	});
+
+	it("rejects a transaction handle used after the transaction ended", async () => {
+		await withClient(async ({ db }) => {
+			let saved: Parameters<Parameters<Db["transaction"]>[0]>[0] | undefined;
+			await db.transaction(async (tx) => {
+				saved = tx;
+				return 1;
+			});
+			await rejectsWithCode(saved!.users.findMany(), "KRF4008");
+		});
+	});
+
+	it("queues external operations until the transaction settles", async () => {
+		await withClient(async ({ db, spy }) => {
+			const events: string[] = [];
+			const transaction = db.transaction(async (tx) => {
+				events.push("tx-start");
+				await tx.users.insert({ email: "a@example.com", name: "A" });
+				await new Promise((resolve) => setTimeout(resolve, 25));
+				events.push("tx-end");
+				return "done";
+			});
+			const external = db.users.findMany().then((rows) => {
+				events.push("external-ran");
+				return rows;
+			});
+			expect(await transaction).toBe("done");
+			const rows = await external;
+			expect(rows).toHaveLength(1);
+			expect(events).toEqual(["tx-start", "tx-end", "external-ran"]);
+			const beginIndex = spy.log.findIndex((entry) => entry.startsWith("exec:BEGIN IMMEDIATE"));
+			const selectIndex = spy.log.findIndex((entry) => entry.startsWith("all:SELECT"));
+			const commitIndex = spy.log.findIndex((entry) => entry.startsWith("exec:COMMIT"));
+			expect(beginIndex).toBeLessThan(selectIndex);
+			expect(commitIndex).toBeLessThan(selectIndex);
+		});
+	});
+
+	it("inserts large batches in one transaction and rolls back failed batches (F22)", async () => {
+		await withClient(async ({ db }) => {
+			const rows = Array.from({ length: 1500 }, (_, index) => ({
+				email: `user${index}@example.com`,
+				name: `User ${index}`,
+			}));
+			const inserted = await db.users.insertMany(rows);
+			expect(inserted).toHaveLength(1500);
+			expect(await db.users.findMany()).toHaveLength(1500);
+
+			const failed = await rejectsWithCode(
+				db.users.insertMany([
+					{ email: "ok@example.com", name: "Ok" },
+					{ email: "bad@example.com", name: "Bad", role: "owner" as never },
+				]),
+				"KRF4005",
+			);
+			expect(failed.code).toBe("KRF4005");
+			expect(await db.users.findMany({ where: { email: "ok@example.com" } })).toHaveLength(0);
+			expect(await db.users.findMany()).toHaveLength(1500);
+		});
+	});
+
+	it("raw sql returns untyped values and binds template parameters (F23)", async () => {
+		await withClient(async ({ db }) => {
+			const { adaId } = await seed(db);
+			const raw = await db.sql`SELECT published FROM posts WHERE authorId = ${adaId} ORDER BY title ASC`.all();
+			expect(Array.isArray(raw)).toBe(true);
+			const first = raw[0] as { published: unknown };
+			expect(first.published).toBe(0);
+			const typed = await db.posts.findMany({ where: { authorId: adaId }, orderBy: [{ title: "asc" }] });
+			expect(typed[0]?.published).toBe(false);
+
+			const changed = await db.sql`UPDATE users SET name = ${"Ada L."} WHERE id = ${adaId}`.run();
+			expect(changed.changes).toBe(1);
+			const missing = await db.sql`SELECT * FROM users WHERE id = ${123456}`.get();
+			expect(missing).toBeUndefined();
+			await rejectsWithCode(db.sql`SELECT * FROM nope`.all(), "KRF4009");
+		});
+	});
+
+	it("closes the client and rejects later work", async () => {
+		const project = makeTempProject();
+		try {
+			const path = join(project.dir, "data", "app.db");
+			createDatabaseFromSchema(path, schema.model);
+			const db = createClientWithDriver({ schema, database: path }, openSqliteDriver(path));
+			await db.close();
+			await rejectsWithCode(db.users.findMany(), "KRF4009");
+		} finally {
+			project.cleanup();
+		}
+	});
+});

@@ -1,19 +1,21 @@
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="assets/logo-dark.svg">
-  <img src="assets/logo.svg" alt="Mortise" width="300">
+  <source media="(prefers-color-scheme: dark)" srcset="assets/logo/lockup-dark.svg">
+  <img src="assets/logo/lockup-light.svg" alt="Kerflet" width="300">
 </picture>
+
+![CI](https://github.com/marco-quintella/kerflet/actions/workflows/ci.yml/badge.svg)
 
 **The agent-friendly TypeScript ORM.** Schema, types, and migrations that fit, and fail loudly when they don't.
 
-> Status: design phase. The v0.1 scope is published in [docs/v0.1-scope.md](docs/v0.1-scope.md) and open for feedback. There is no implementation code yet.
+> Status: v0.1 implemented on branch `feat/v0.1`. Scope in [docs/v0.1-scope.md](docs/v0.1-scope.md), rules in [docs/design.md](docs/design.md), agent guide in [docs/llms.txt](docs/llms.txt).
 
-## What Mortise is
+## What Kerflet is
 
-Mortise is an ORM for codebases that AI agents write and maintain. It makes three bets.
+Kerflet is an ORM for codebases that AI agents write and maintain. It makes three bets.
 
 1. A small, explicit API gives an agent fewer wrong patterns to copy.
 2. Types derived from one schema file turn drift into a compile error. There is no generate step, so there is no stale client.
-3. One command, `mortise check`, replays every migration in a real SQLite database and reports every mismatch with the exact command that fixes it.
+3. One command, `kerflet check`, replays every migration in a real SQLite database and reports every mismatch with the exact command that fixes it.
 
 It does not compete on query features. It competes on how few silent failures an agent can ship.
 
@@ -23,22 +25,30 @@ It does not compete on query features. It competes on how few silent failures an
 | --- | --- |
 | Uses a column that does not exist | `tsc` error from the schema-derived row type |
 | Treats a nullable column as always set | `T \| null` in the type |
-| Calls `update` or `delete` without `where` | Compile error, plus `MTS4001` at runtime |
+| Calls `update` or `delete` without `where` | Compile error, plus `KRF4001` at runtime |
 | Loads relations in a loop | No lazy loading. `with` runs one batched query per relation |
 | Shares a lookup for two tables' ids | Branded id types on row values |
-| Edits the schema and forgets the migration | `mortise check` replays migrations and reports `MTS3006` |
-| Edits a migration that already ran | Checksum ledger reports `MTS3002` |
-| Writes bad data into a row | Boundary parse reports `MTS4004` with the column and row id |
+| Edits the schema and forgets the migration | `kerflet check` replays migrations and reports `KRF3006` |
+| Edits a migration that already ran | Checksum ledger reports `KRF3002` |
+| Writes bad data into a row | Boundary parse reports `KRF4004` with the column and row id |
 
 The full list has 38 entries in [docs/failure-modes.md](docs/failure-modes.md). Each one names its gate and the release that ships it.
 
-## What v0.1 looks like
+## Quickstart
 
-Target API for v0.1. It is not implemented yet.
+Needs Node 22.18 or newer and ESM.
+
+```console
+mkdir todo-app && cd todo-app
+npm init -y
+npm pkg set type=module
+npm install kerflet
+```
+
+Create `src/db/schema.ts`:
 
 ```ts
-// src/db/schema.ts
-import { defineSchema, table, id, text, integer, boolean, timestamp, index } from 'mortise-orm/schema';
+import { defineSchema, table, id, text, integer, boolean, timestamp, index } from 'kerflet/schema';
 
 export const users = table('users', {
 	id: id.integer(),
@@ -47,55 +57,119 @@ export const users = table('users', {
 	createdAt: timestamp().defaultNow(),
 });
 
-export const posts = table('posts', {
-	id: id.uuid(),
-	authorId: integer().references('users', { onDelete: 'cascade' }),
-	title: text(),
-	published: boolean().default(false),
-	createdAt: timestamp().defaultNow(),
-}, [index('posts_author_created_idx', ['authorId', 'createdAt'])]);
+export const todos = table(
+	'todos',
+	{
+		id: id.uuid(),
+		userId: integer().references('users', { onDelete: 'cascade' }),
+		title: text(),
+		done: boolean().default(false),
+		createdAt: timestamp().defaultNow(),
+	},
+	[index('todos_user_done_idx', ['userId', 'done'])],
+);
 
-export default defineSchema({ users, posts });
+export default defineSchema({ users, todos });
 ```
+
+Create `kerflet.config.ts`:
+
+```ts
+import { defineConfig } from 'kerflet/config';
+
+export default defineConfig({
+	schema: './src/db/schema.ts',
+	database: './data/app.db',
+	migrations: './migrations',
+});
+```
+
+Create the first migration, apply it, and check:
+
+```console
+$ npx kerflet migrate create --name create-tables
+ok  wrote migrations/0001_create-tables.sql
+$ npx kerflet migrate apply
+ok  applied 1 migration, 1 total
+$ npx kerflet check
+ok  schema valid, migrations replay clean, 0 pending
+```
+
+Change the schema, then run the same loop. If the change drops or alters an existing column, `migrate create` exits 1 with `KRF3005` and names the hand-written SQL you need.
 
 ```ts
 // src/server.ts
-import { createClient } from 'mortise-orm';
+import { createClient } from 'kerflet';
 import schema from './db/schema.ts';
 
 const db = createClient({ schema, database: './data/app.db' });
 
-const page = await db.posts.findMany({
-	where: { published: true },
+const page = await db.todos.findMany({
+	where: { done: false },
 	orderBy: [{ createdAt: 'desc' }, { id: 'asc' }],
 	limit: 20,
-	with: { author: true },
+	with: { user: true },
 });
 ```
 
 ```console
-$ mortise check
-error  MTS3006  database differs from schema
-  missing column   users.bio  (text, nullable)
-  fix: mortise migrate create --name add-users-bio
+$ kerflet check
+error  KRF3006  database differs from schema
+  missing column  users.bio    (text, nullable)
+  fix: kerflet migrate create --name add-users-bio
 ```
 
 v0.1 targets SQLite through built-in `node:sqlite`, Node 22.18 or newer, ESM, and zero runtime dependencies. PostgreSQL, nested relations, and upsert are planned for later.
+
+## Agents
+
+Read [docs/llms.txt](docs/llms.txt) first. It lists every public export, the canonical workflow, and the error-code families.
+
+## Repository layout
+
+| Path | What lives there |
+| --- | --- |
+| `packages/kerflet` | The `kerflet` package and the `kerflet` CLI |
+| `examples/todo-sqlite` | Example app with four migrations and a script |
+| `tests` | Unit, integration, CLI, type fixtures, and `agent-bugs` tests named after failure ids `F01` to `F38` |
+| `formal/tla` | TLA+ model of the client queue and transaction boundary, checked by TLC |
+| `formal/lean` | Lean 4 proofs for identifier, guard, and codec rules, plus shared conformance vectors |
+| `scripts` | Acceptance checks, quickstart and pack smoke, performance probes, formal runners |
+| `.cursor/skills/verify-kerflet` | Project skill for driving the CLI as a user |
+| `.cursor/skills/verify-kerflet-formal` | Project skill for the formal checks and their coverage record |
+
+## Checks
+
+```console
+pnpm install
+pnpm check                 # typecheck, lint, build, tests, type fixtures
+node scripts/verify-v0.1.ts # acceptance checks A2 to A7
+bash scripts/quickstart-check.sh
+bash scripts/pack-smoke.sh
+bash scripts/formal-tla.sh
+bash scripts/formal-lean.sh
+node scripts/bench-runtime.ts
+node scripts/bench-check.ts
+```
 
 ## Docs
 
 | Document | What it covers |
 | --- | --- |
+| [docs/llms.txt](docs/llms.txt) | One-page agent guide: exports, rules, workflow, error families |
 | [docs/v0.1-scope.md](docs/v0.1-scope.md) | In scope, out of scope, twelve PR units with dependencies and verification, acceptance criteria, risks |
-| [docs/failure-modes.md](docs/failure-modes.md) | The 38 failure modes Mortise is designed to stop, with their gates |
+| [docs/failure-modes.md](docs/failure-modes.md) | The 38 failure modes Kerflet is designed to stop, with their gates |
 | [docs/design.md](docs/design.md) | Data model, type contract, schema DSL, client API, CLI, migration format, determinism rules |
-| [docs/errors.md](docs/errors.md) | Error codes `MTS1xxx` to `MTS5xxx` with messages and fixes |
-| [brand/identity.md](brand/identity.md) | Name, voice, palette, mark |
-| [brand/board.html](brand/board.html) | Visual brand board |
+| [docs/errors.md](docs/errors.md) | Error codes `KRF1xxx` to `KRF5xxx` with messages and fixes |
+| [formal/tla/README.md](formal/tla/README.md) | Model, invariants, bounds, and how to run TLC |
+| [formal/lean/README.md](formal/lean/README.md) | Theorems, scope, and conformance vectors |
+| [docs/identity.md](docs/identity.md) | Name story, pronunciation, taglines, voice, palette, mark |
+| [docs/naming.md](docs/naming.md) | Availability evidence for the Kerflet name and rejected candidates |
+| [assets/brand-preview.html](assets/brand-preview.html) | Visual brand preview: lockup, mark sizes, palette, type, voice, product mock |
 
 ## Contributing
 
-Until implementation starts, feedback on the scope and design goes in GitHub issues. Before contributing code, read [docs/v0.1-scope.md](docs/v0.1-scope.md) and [docs/design.md](docs/design.md). One pull request covers one unit from the plan.
+Read [docs/v0.1-scope.md](docs/v0.1-scope.md) and [docs/design.md](docs/design.md) first. One pull request covers one unit from the plan. Run `pnpm check` and the relevant formal check before opening it.
 
 ## License
 

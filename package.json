@@ -1,0 +1,27 @@
+{
+  "name": "kerflet-monorepo",
+  "private": true,
+  "type": "module",
+  "packageManager": "pnpm@10.28.2",
+  "engines": {
+    "node": ">=22.18"
+  },
+  "scripts": {
+    "typecheck": "tsc -p packages/kerflet/tsconfig.json --noEmit && tsc -p tsconfig.json --noEmit",
+    "lint": "eslint .",
+    "build": "tsc -p packages/kerflet/tsconfig.json",
+    "test": "vitest run",
+    "typecheck:fixtures": "node scripts/verify-type-fixtures.ts",
+    "check": "pnpm typecheck && pnpm lint && pnpm build && pnpm test && pnpm typecheck:fixtures",
+    "verify:v0.1": "node scripts/verify-v0.1.ts",
+    "formal:tla": "bash scripts/formal-tla.sh",
+    "formal:lean": "bash scripts/formal-lean.sh"
+  },
+  "devDependencies": {
+    "@types/node": "22.20.8",
+    "eslint": "9.39.5",
+    "typescript": "5.9.3",
+    "typescript-eslint": "8.76.0",
+    "vitest": "3.2.7"
+  }
+}
