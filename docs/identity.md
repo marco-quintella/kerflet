@@ -89,6 +89,7 @@ Files (all SVG, plain and hand-written):
 - `assets/logo/lockup-light.svg`: mark plus wordmark for light surfaces.
 - `assets/logo/lockup-dark.svg`: mark plus wordmark for dark surfaces.
 - `assets/brand-preview.html`: visual reference for the whole system.
+- `assets/social-preview.png`: 1280×640 social card for GitHub repository settings (upload under Settings, General, Social preview).
 
 Do not stretch the mark, recolor the kerf gap, or place the light wordmark on a dark surface.
 

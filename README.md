@@ -7,7 +7,7 @@
 
 **The agent-friendly TypeScript ORM.** Schema, types, and migrations that fit, and fail loudly when they don't.
 
-> Status: v0.1 implemented on branch `feat/v0.1`. Scope in [docs/v0.1-scope.md](docs/v0.1-scope.md), rules in [docs/design.md](docs/design.md), agent guide in [docs/llms.txt](docs/llms.txt).
+> Status: v0.1 implemented. Scope in [docs/v0.1-scope.md](docs/v0.1-scope.md), rules in [docs/design.md](docs/design.md), agent guide in [docs/llms.txt](docs/llms.txt).
 
 ## What Kerflet is
 
