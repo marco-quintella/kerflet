@@ -1,0 +1,7 @@
+name = "mortise_formal"
+version = "0.1.0"
+defaultTargets = ["Mortise"]
+
+[[lean_lib]]
+name = "Mortise"
+roots = ["Mortise"]

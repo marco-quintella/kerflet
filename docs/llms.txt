@@ -1,0 +1,77 @@
+# Mortise (mortise-orm) agent guide
+
+Read this page instead of the source. Every public export is named here.
+
+## Rules that prevent most bugs
+
+- The schema lives in one TypeScript file that default-exports defineSchema(...). Row types are derived from it. There is no generate step and no generated client.
+- Do not edit applied migration files in migrations/. Add a new migration.
+- After any change to schema.ts run: mortise migrate create --name <slug>, then mortise migrate apply, then mortise check.
+- Run mortise check after changes to schema, migrations, or the database. CI runs mortise check.
+- Do not open the database with node:sqlite in app code. Use createClient.
+- Inside db.transaction(async (tx) => ...) call tx, never db. Calling db there rejects with MTS4008.
+- update and delete require a where with at least one condition. update needs at least one column in data.
+- JSON columns need a parser at schema time and cannot be used in where or orderBy.
+- with loads one relation level. Nested with is a compile error and MTS4002 at runtime.
+- Paging needs orderBy: limit or offset requires orderBy, and offset requires limit.
+- Timestamp filters and defaults take Date objects. Booleans are booleans, not 0 or 1.
+
+## Errors
+
+Every failure is a MortiseError with code, message, detail, hint, docs. docs/errors.md lists all codes: MTS1xxx schema, MTS3xxx migrations, MTS4xxx runtime, MTS5xxx config. Follow the hint. A finding from a CLI command exits 1.
+
+## Schema entry point: mortise-orm/schema
+
+Exports: defineSchema, table, id, text, integer, real, boolean, timestamp, json, enumOf, index.
+
+- table(name, columns, [index(name, ["colA", "colB"])]) defines a table. Every table needs exactly one column keyed id, built with id.integer() or id.uuid().
+- Columns: text(), integer(), real(), boolean(), timestamp(), json(parser), enumOf(...values).
+- Modifiers: .nullable(), .default(value), .defaultNow() (timestamp only), .unique(), .references("table", { onDelete?: "cascade" | "restrict" | "set null", relation?: string, inverse?: string }).
+- Columns are NOT NULL unless .nullable(). Automatic ids, .default(), .defaultNow() and nullable columns are optional on insert.
+- Relation names: forward is the foreign key column name without the Id suffix (authorId -> author). Inverse is the source table name (posts). Override with relation and inverse.
+
+## Client entry point: mortise-orm
+
+Exports: createClient, MortiseError, ERROR_MESSAGES, docsUrl. Type helpers: InferSelect, InferInsert, TableId, Client, QueryClient, RawQuery, TableApi, BrandedId, BrandedIdInput, ClientOptions.
+
+const db = createClient({ schema, database: "./data/app.db" });
+
+- db.<table>.findMany({ where?, orderBy?, limit?, offset?, with? })
+- db.<table>.findOne({ where, orderBy?, with? })
+- db.<table>.insert(values)
+- db.<table>.insertMany(values)
+- db.<table>.update({ where, data })
+- db.<table>.delete({ where })
+- db.<table>.findMany({ where: { authorId, title: { like: "%a%" } }, orderBy: [{ createdAt: "desc" }, { id: "asc" }], limit: 20, offset: 0, with: { author: true } })
+- where: column equality, null on nullable columns, { in: [...] }, { notIn: [...] }, { like: "pattern" } on text, { gt | gte | lt | lte } on integer, real and timestamp, and { or: [where, ...] }. Top-level keys are ANDed.
+- orderBy: array of single-key objects { column: "asc" | "desc" }.
+- db.transaction(async (tx) => result) runs BEGIN IMMEDIATE, commits on resolve, rolls back on throw. Nested transaction: MTS4003.
+- db.sql`select ... where id = ${value}` returns raw rows: .all() Promise<unknown[]>, .get() Promise<unknown>, .run() Promise<{ changes }>. Results are not parsed; prefer the typed API.
+- await db.close() closes the connection.
+
+## Config entry point: mortise-orm/config
+
+Exports: defineConfig. In mortise.config.ts: export default defineConfig({ schema, database, migrations }). Defaults: ./src/db/schema.ts, ./data/app.db, ./migrations, resolved from the config file directory.
+
+## Lint entry point: mortise-orm/lint
+
+Default export is a flat ESLint config for TypeScript files. It enables @typescript-eslint/no-floating-promises, @typescript-eslint/no-explicit-any and @typescript-eslint/ban-ts-comment. It needs typescript-eslint installed in the project.
+
+## CLI
+
+- mortise check [--offline] [--json] [--config <path>]
+- mortise migrate create --name <slug> [--json] [--config <path>]
+- mortise migrate apply [--json] [--config <path>]
+- mortise migrate status [--json] [--config <path>]
+- mortise doctor [--json] [--config <path>]
+
+Exit codes: 0 ok, 1 findings, 2 bad usage, 70 unexpected error. --json prints one JSON document { ok, command, findings, info } on stdout. Findings carry code, severity, message, detail, hint, docs, and optional file.
+
+## Workflow when the schema changes
+
+1. Edit src/db/schema.ts.
+2. mortise migrate create --name add-users-bio
+3. mortise migrate apply
+4. mortise check
+
+If migrate create prints MTS3005, the change needs SQL that Mortise will not generate. Write migrations/NNNN_slug.sql yourself (for example ALTER TABLE "users" RENAME COLUMN "name" TO "displayName";), then run mortise check. If MTS3008, add .default(), use .nullable(), or backfill in a second migration.

@@ -5,7 +5,7 @@
 
 **The agent-friendly TypeScript ORM.** Schema, types, and migrations that fit, and fail loudly when they don't.
 
-> Status: design phase. The v0.1 scope is published in [docs/v0.1-scope.md](docs/v0.1-scope.md) and open for feedback. There is no implementation code yet.
+> Status: v0.1 implemented on branch `feat/v0.1`. Scope in [docs/v0.1-scope.md](docs/v0.1-scope.md), rules in [docs/design.md](docs/design.md), agent guide in [docs/llms.txt](docs/llms.txt).
 
 ## What Mortise is
 
@@ -32,12 +32,20 @@ It does not compete on query features. It competes on how few silent failures an
 
 The full list has 38 entries in [docs/failure-modes.md](docs/failure-modes.md). Each one names its gate and the release that ships it.
 
-## What v0.1 looks like
+## Quickstart
 
-Target API for v0.1. It is not implemented yet.
+Needs Node 22.18 or newer and ESM.
+
+```console
+mkdir todo-app && cd todo-app
+npm init -y
+npm pkg set type=module
+npm install mortise-orm
+```
+
+Create `src/db/schema.ts`:
 
 ```ts
-// src/db/schema.ts
 import { defineSchema, table, id, text, integer, boolean, timestamp, index } from 'mortise-orm/schema';
 
 export const users = table('users', {
@@ -47,16 +55,45 @@ export const users = table('users', {
 	createdAt: timestamp().defaultNow(),
 });
 
-export const posts = table('posts', {
-	id: id.uuid(),
-	authorId: integer().references('users', { onDelete: 'cascade' }),
-	title: text(),
-	published: boolean().default(false),
-	createdAt: timestamp().defaultNow(),
-}, [index('posts_author_created_idx', ['authorId', 'createdAt'])]);
+export const todos = table(
+	'todos',
+	{
+		id: id.uuid(),
+		userId: integer().references('users', { onDelete: 'cascade' }),
+		title: text(),
+		done: boolean().default(false),
+		createdAt: timestamp().defaultNow(),
+	},
+	[index('todos_user_done_idx', ['userId', 'done'])],
+);
 
-export default defineSchema({ users, posts });
+export default defineSchema({ users, todos });
 ```
+
+Create `mortise.config.ts`:
+
+```ts
+import { defineConfig } from 'mortise-orm/config';
+
+export default defineConfig({
+	schema: './src/db/schema.ts',
+	database: './data/app.db',
+	migrations: './migrations',
+});
+```
+
+Create the first migration, apply it, and check:
+
+```console
+$ npx mortise migrate create --name create-tables
+ok  wrote migrations/0001_create-tables.sql
+$ npx mortise migrate apply
+ok  applied 1 migrations, 1 total
+$ npx mortise check
+ok  schema valid, migrations replay clean, 0 pending
+```
+
+Change the schema, then run the same loop. If the change drops or alters an existing column, `migrate create` exits 1 with `MTS3005` and names the hand-written SQL you need.
 
 ```ts
 // src/server.ts
@@ -65,37 +102,71 @@ import schema from './db/schema.ts';
 
 const db = createClient({ schema, database: './data/app.db' });
 
-const page = await db.posts.findMany({
-	where: { published: true },
+const page = await db.todos.findMany({
+	where: { done: false },
 	orderBy: [{ createdAt: 'desc' }, { id: 'asc' }],
 	limit: 20,
-	with: { author: true },
+	with: { user: true },
 });
 ```
 
 ```console
 $ mortise check
 error  MTS3006  database differs from schema
-  missing column   users.bio  (text, nullable)
+  missing column  users.bio    (text, nullable)
   fix: mortise migrate create --name add-users-bio
 ```
 
 v0.1 targets SQLite through built-in `node:sqlite`, Node 22.18 or newer, ESM, and zero runtime dependencies. PostgreSQL, nested relations, and upsert are planned for later.
 
+## Agents
+
+Read [docs/llms.txt](docs/llms.txt) first. It lists every public export, the canonical workflow, and the error-code families.
+
+## Repository layout
+
+| Path | What lives there |
+| --- | --- |
+| `packages/mortise` | The `mortise-orm` package and the `mortise` CLI |
+| `examples/todo-sqlite` | Example app with four migrations and a script |
+| `tests` | Unit, integration, CLI, type fixtures, and `agent-bugs` tests named after failure ids `F01` to `F38` |
+| `formal/tla` | TLA+ model of the client queue and transaction boundary, checked by TLC |
+| `formal/lean` | Lean 4 proofs for identifier, guard, and codec rules, plus shared conformance vectors |
+| `scripts` | Acceptance checks, quickstart and pack smoke, performance probes, formal runners |
+| `.cursor/skills/verify-mortise` | Project skill for driving the CLI as a user |
+| `.cursor/skills/verify-mortise-formal` | Project skill for the formal checks and their coverage record |
+
+## Checks
+
+```console
+pnpm install
+pnpm check                 # typecheck, lint, build, tests, type fixtures
+node scripts/verify-v0.1.ts # acceptance checks A2 to A7
+bash scripts/quickstart-check.sh
+bash scripts/pack-smoke.sh
+bash scripts/formal-tla.sh
+bash scripts/formal-lean.sh
+node scripts/bench-runtime.ts
+node scripts/bench-check.ts
+```
+
 ## Docs
 
 | Document | What it covers |
 | --- | --- |
+| [docs/llms.txt](docs/llms.txt) | One-page agent guide: exports, rules, workflow, error families |
 | [docs/v0.1-scope.md](docs/v0.1-scope.md) | In scope, out of scope, twelve PR units with dependencies and verification, acceptance criteria, risks |
 | [docs/failure-modes.md](docs/failure-modes.md) | The 38 failure modes Mortise is designed to stop, with their gates |
 | [docs/design.md](docs/design.md) | Data model, type contract, schema DSL, client API, CLI, migration format, determinism rules |
 | [docs/errors.md](docs/errors.md) | Error codes `MTS1xxx` to `MTS5xxx` with messages and fixes |
+| [formal/tla/README.md](formal/tla/README.md) | Model, invariants, bounds, and how to run TLC |
+| [formal/lean/README.md](formal/lean/README.md) | Theorems, scope, and conformance vectors |
 | [brand/identity.md](brand/identity.md) | Name, voice, palette, mark |
 | [brand/board.html](brand/board.html) | Visual brand board |
 
 ## Contributing
 
-Until implementation starts, feedback on the scope and design goes in GitHub issues. Before contributing code, read [docs/v0.1-scope.md](docs/v0.1-scope.md) and [docs/design.md](docs/design.md). One pull request covers one unit from the plan.
+Read [docs/v0.1-scope.md](docs/v0.1-scope.md) and [docs/design.md](docs/design.md) first. One pull request covers one unit from the plan. Run `pnpm check` and the relevant formal check before opening it.
 
 ## License
 

@@ -1,0 +1,89 @@
+import { existsSync } from "node:fs";
+import { dirname, resolve } from "node:path";
+import { pathToFileURL } from "node:url";
+import { fail, isMortiseError, type MortiseError } from "../errors.ts";
+import { nextImportStamp } from "../schema/import-stamp.ts";
+
+export interface ResolvedConfig {
+	readonly configPath: string;
+	readonly schemaPath: string;
+	readonly databasePath: string;
+	readonly migrationsDir: string;
+}
+
+export interface ConfigLoadResult {
+	readonly resolved?: ResolvedConfig;
+	readonly findings: MortiseError[];
+}
+
+const KNOWN_FIELDS = ["schema", "database", "migrations"] as const;
+
+export async function loadConfig(configFlag?: string): Promise<ConfigLoadResult> {
+	const configPath =
+		configFlag !== undefined
+			? resolve(process.cwd(), configFlag)
+			: resolve(process.cwd(), "mortise.config.ts");
+	if (!existsSync(configPath)) {
+		return { findings: [fail("MTS5001", { detail: [configPath] })] };
+	}
+	let module: Record<string, unknown>;
+	try {
+		module = (await import(`${pathToFileURL(configPath).href}?v=${nextImportStamp()}`)) as Record<
+			string,
+			unknown
+		>;
+	} catch (error) {
+		if (isMortiseError(error)) return { findings: [error] };
+		return {
+			findings: [
+				fail("MTS5002", {
+					detail: [configPath, error instanceof Error ? error.message : String(error)],
+				}),
+			],
+		};
+	}
+	const raw = module.default;
+	if (raw === null || typeof raw !== "object" || Array.isArray(raw)) {
+		return {
+			findings: [fail("MTS5002", { detail: ["default export must be defineConfig({ ... })"] })],
+		};
+	}
+	for (const key of Object.keys(raw)) {
+		if (!(KNOWN_FIELDS as readonly string[]).includes(key)) {
+			return {
+				findings: [
+					fail("MTS5002", {
+						detail: [`unknown field ${key}`, `known fields ${KNOWN_FIELDS.join(", ")}`],
+					}),
+				],
+			};
+		}
+	}
+	const fields: Partial<Record<(typeof KNOWN_FIELDS)[number], string>> = {};
+	for (const key of KNOWN_FIELDS) {
+		const value = (raw as Record<string, unknown>)[key];
+		if (value === undefined) continue;
+		if (typeof value !== "string" || value.trim() === "") {
+			return {
+				findings: [
+					fail("MTS5002", {
+						detail: [`field ${key} must be a non-empty string`, `received ${typeof value}`],
+					}),
+				],
+			};
+		}
+		fields[key] = value;
+	}
+	const dir = dirname(configPath);
+	const databaseRaw = fields.database ?? "./data/app.db";
+	const databasePath = databaseRaw === ":memory:" ? ":memory:" : resolve(dir, databaseRaw);
+	return {
+		resolved: {
+			configPath,
+			schemaPath: resolve(dir, fields.schema ?? "./src/db/schema.ts"),
+			databasePath,
+			migrationsDir: resolve(dir, fields.migrations ?? "./migrations"),
+		},
+		findings: [],
+	};
+}

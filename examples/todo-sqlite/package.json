@@ -1,0 +1,11 @@
+{
+  "name": "todo-sqlite-example",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "node src/script.ts"
+  },
+  "dependencies": {
+    "mortise-orm": "workspace:*"
+  }
+}

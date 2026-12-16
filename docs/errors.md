@@ -33,7 +33,8 @@ CLI `--json` output and runtime errors share one shape.
 | <a id="mts1004"></a>MTS1004 | default does not match column type | The default value cannot be stored in the column kind. | Use a value of the column kind, or remove `.default()`. |
 | <a id="mts1005"></a>MTS1005 | table needs exactly one id column | Every table defines one `id.integer()` or `id.uuid()` column named `id`. | Add `id: id.integer()` or `id: id.uuid()`. |
 | <a id="mts1006"></a>MTS1006 | json column needs a parser | `json()` requires a parser so stored values are validated. | Pass a parser: `json(parseSettings)`. |
-| <a id="mts1007"></a>MTS1007 | invalid identifier | A table or column name has characters outside `[a-z_][a-z0-9_]*`. | Rename it. |
+| <a id="mts1007"></a>MTS1007 | invalid identifier | A table, column or index name does not match `[a-z_][a-zA-Z0-9_]*`. | Rename it. |
+| <a id="mts1008"></a>MTS1008 | foreign key type mismatch | A referencing column kind does not match the target id kind. | Use `integer()` for integer ids and `text()` for uuid ids. |
 
 ## Migrations: MTS3xxx
 
@@ -71,6 +72,7 @@ type change     posts.views       integer -> text
 | <a id="mts4006"></a>MTS4006 | empty update data | `update` needs at least one column to set. | Pass at least one column in `data`. |
 | <a id="mts4007"></a>MTS4007 | constraint failed | SQLite rejected a write: unique, foreign key, or NOT NULL constraint. | Read the constraint named in `detail`. |
 | <a id="mts4008"></a>MTS4008 | client used inside a transaction | `db` was called from inside a `transaction()` callback. | Call the query on `tx` instead of `db`. |
+| <a id="mts4009"></a>MTS4009 | query failed | SQLite rejected a statement that is not a constraint failure. | Check the SQL statement and its parameters. |
 
 ## Config: MTS5xxx
 

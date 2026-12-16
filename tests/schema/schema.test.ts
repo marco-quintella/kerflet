@@ -1,0 +1,189 @@
+import { describe, expect, it } from "vitest";
+import { MortiseError } from "../../packages/mortise/src/errors.ts";
+import {
+	boolean,
+	defineSchema,
+	enumOf,
+	id,
+	index,
+	integer,
+	json,
+	real,
+	table,
+	text,
+	timestamp,
+} from "../../packages/mortise/src/schema/index.ts";
+import { assertUniqueColumnNames } from "../../packages/mortise/src/schema/parse.ts";
+
+function expectCode(fn: () => unknown): MortiseError {
+	try {
+		fn();
+	} catch (error) {
+		if (error instanceof MortiseError) {
+			expect(error.hint).not.toBe("");
+			expect(error.docs).toContain("#mts");
+			return error;
+		}
+		throw error;
+	}
+	throw new Error("expected MortiseError");
+}
+
+const parseMeta = (raw: unknown): { tags: string[] } => {
+	if (
+		typeof raw !== "object" ||
+		raw === null ||
+		!Array.isArray((raw as { tags?: unknown }).tags)
+	) {
+		throw new Error("meta must be { tags: string[] }");
+	}
+	return raw as { tags: string[] };
+};
+
+describe("schema", () => {
+	it("builds a schema model with kinds, defaults, indexes and relations", () => {
+		const users = table("users", {
+			id: id.integer(),
+			email: text().unique(),
+			bio: text().nullable(),
+			role: enumOf("admin", "member").default("member"),
+			createdAt: timestamp().defaultNow(),
+		});
+		const posts = table(
+			"posts",
+			{
+				id: id.uuid(),
+				authorId: integer().references("users", { onDelete: "cascade" }),
+				title: text(),
+				views: integer().default(0),
+				ratio: real().default(1.5),
+				published: boolean().default(false),
+				meta: json(parseMeta).nullable(),
+				createdAt: timestamp().defaultNow(),
+			},
+			[index("posts_author_created_idx", ["authorId", "createdAt"])],
+		);
+		const schema = defineSchema({ users, posts });
+		const model = schema.model;
+		expect([...model.tables.keys()]).toEqual(["users", "posts"]);
+
+		const usersModel = model.tables.get("users")!;
+		expect(usersModel.columns.map((column) => [column.name, column.kind, column.nullable, column.hasDefault])).toEqual([
+			["id", "integer", false, false],
+			["email", "text", false, false],
+			["bio", "text", true, false],
+			["role", "enum", false, true],
+			["createdAt", "timestamp", false, true],
+		]);
+		expect(usersModel.columns[0]?.declaredType).toBe("INTEGER");
+		expect(usersModel.columns[4]?.declaredType).toBe("MORTISE_INT_TIME");
+		expect(usersModel.columns[4]?.defaultValue).toBeUndefined();
+		expect(usersModel.columns[3]?.enumValues).toEqual(["admin", "member"]);
+		expect(usersModel.indexes).toEqual([
+			{ name: "users_email_key", columns: ["email"], unique: true },
+		]);
+
+		const postsModel = model.tables.get("posts")!;
+		expect(postsModel.columns.find((c) => c.name === "id")?.declaredType).toBe("MORTISE_TEXT_UUID");
+		expect(postsModel.columns.find((c) => c.name === "meta")?.declaredType).toBe("MORTISE_TEXT_JSON");
+		expect(postsModel.columns.find((c) => c.name === "published")?.declaredType).toBe("MORTISE_INT_BOOL");
+		expect(postsModel.foreignKeys).toEqual([
+			{ column: "authorId", table: "users", onDelete: "cascade", relation: "author", inverse: "posts" },
+		]);
+		expect(postsModel.indexes.map((entry) => entry.name)).toEqual(["posts_author_created_idx"]);
+	});
+
+	it("derives relation names and honors overrides", () => {
+		const users = table("users", { id: id.integer(), name: text() });
+		const posts = table("posts", {
+			id: id.uuid(),
+			authorId: integer().references("users", { relation: "writer", inverse: "written" }),
+		});
+		const model = defineSchema({ users, posts }).model;
+		expect(model.tables.get("posts")?.foreignKeys[0]).toMatchObject({
+			relation: "writer",
+			inverse: "written",
+		});
+	});
+
+	it("MTS1001 duplicate column name", () => {
+		const error = expectCode(() => assertUniqueColumnNames([{ name: "email" }, { name: "email" }]));
+		expect(error.code).toBe("MTS1001");
+	});
+
+	it("MTS1002 foreign key target not found", () => {
+		const posts = table("posts", { id: id.integer(), authorId: integer().references("ghosts") });
+		const error = expectCode(() => defineSchema({ posts }));
+		expect(error.code).toBe("MTS1002");
+	});
+
+	it("MTS1003 index column not found", () => {
+		const users = table("users", { id: id.integer(), name: text() }, [index("users_name_idx", ["nickname"])]);
+		const error = expectCode(() => defineSchema({ users }));
+		expect(error.code).toBe("MTS1003");
+		expect(error.detail.join(" ")).toContain("nickname");
+	});
+
+	it("MTS1004 default does not match column type", () => {
+		const badText = table("a", { id: id.integer(), name: text().default(5 as unknown as string) });
+		expect(expectCode(() => defineSchema({ badText })).code).toBe("MTS1004");
+		const badEnum = table("b", { id: id.integer(), role: enumOf("admin", "member").default("owner" as "admin") });
+		expect(expectCode(() => defineSchema({ badEnum })).code).toBe("MTS1004");
+		const badInteger = table("c", { id: id.integer(), views: integer().default(1.5) });
+		expect(expectCode(() => defineSchema({ badInteger })).code).toBe("MTS1004");
+		const badTimestamp = table("d", { id: id.integer(), at: timestamp().default(new Date("nope")) });
+		expect(expectCode(() => defineSchema({ badTimestamp })).code).toBe("MTS1004");
+		const badJson = table("e", { id: id.integer(), meta: json(parseMeta).default({ tags: "no" } as unknown as { tags: string[] }) });
+		expect(expectCode(() => defineSchema({ badJson })).code).toBe("MTS1004");
+	});
+
+	it("MTS1004 defaultNow on a non-timestamp column", () => {
+		const error = expectCode(() => {
+			const t = table("t", { id: id.integer(), name: text() });
+			void t;
+			(text() as unknown as { defaultNow(): unknown }).defaultNow();
+		});
+		expect(error.code).toBe("MTS1004");
+	});
+
+	it("MTS1005 table needs exactly one id column", () => {
+		const none = table("users", { email: text() });
+		expect(expectCode(() => defineSchema({ none })).code).toBe("MTS1005");
+		const twice = table("users", { id: id.integer(), otherId: id.integer() });
+		expect(expectCode(() => defineSchema({ twice })).code).toBe("MTS1005");
+		const renamed = table("users", { userId: id.integer() });
+		expect(expectCode(() => defineSchema({ renamed })).code).toBe("MTS1005");
+		const plainId = table("users", { id: integer() });
+		expect(expectCode(() => defineSchema({ plainId })).code).toBe("MTS1005");
+	});
+
+	it("MTS1006 json column needs a parser", () => {
+		const users = table("users", { id: id.integer(), meta: json(undefined as unknown as (raw: unknown) => unknown) });
+		expect(expectCode(() => defineSchema({ users })).code).toBe("MTS1006");
+	});
+
+	it("MTS1007 invalid identifier", () => {
+		const badTable = table("Users", { id: id.integer() });
+		expect(expectCode(() => defineSchema({ badTable })).code).toBe("MTS1007");
+		const badColumn = table("users", { id: id.integer(), "user-name": text() });
+		expect(expectCode(() => defineSchema({ badColumn })).code).toBe("MTS1007");
+		const badIndex = table("users", { id: id.integer(), name: text() }, [index("Bad-Index", ["name"])]);
+		expect(expectCode(() => defineSchema({ badIndex })).code).toBe("MTS1007");
+	});
+
+	it("MTS1008 foreign key type mismatch", () => {
+		const users = table("users", { id: id.integer(), name: text() });
+		const posts = table("posts", { id: id.integer(), authorId: text().references("users") });
+		expect(expectCode(() => defineSchema({ users, posts })).code).toBe("MTS1008");
+	});
+
+	it("accepts camelCase identifiers", () => {
+		const users = table("users", { id: id.integer(), displayName: text(), createdAt: timestamp() });
+		const model = defineSchema({ users }).model;
+		expect(model.tables.get("users")?.columns.map((column) => column.name)).toEqual([
+			"id",
+			"displayName",
+			"createdAt",
+		]);
+	});
+});

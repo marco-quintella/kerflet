@@ -1,0 +1,31 @@
+import type { InferSelect } from "mortise-orm";
+import { db, posts, users } from "./schema.ts";
+import type { Equal, Expect } from "./type-assert.ts";
+
+async function main(): Promise<void> {
+	const post = await db.posts.findOne({ where: { title: "x" }, with: { author: true } });
+	if (post !== null) {
+		type _title = Expect<Equal<typeof post.title, string>>;
+		type _author = Expect<Equal<typeof post.author, InferSelect<typeof users>>>;
+		const author = post.author;
+		const email: string = author.email;
+		void email;
+	}
+
+	const user = await db.users.findOne({ where: { id: 1 }, with: { posts: true } });
+	if (user !== null) {
+		type _posts = Expect<Equal<typeof user.posts, InferSelect<typeof posts>[]>>;
+		const titles: string[] = user.posts.map((item) => item.title);
+		void titles;
+	}
+
+	// F11 nested with is a compile error
+	// @ts-expect-error
+	await db.posts.findMany({ with: { author: { with: { posts: true } } } });
+
+	// F11 a relation value is true, not an object
+	// @ts-expect-error
+	await db.posts.findMany({ with: { author: { name: true } } });
+}
+
+void main;

@@ -204,7 +204,7 @@ Rules:
 - `.unique()` creates a unique index named `<table>_<column>_key`.
 - `.references(table, options)` is valid on `integer()` when the target id is `id.integer()`, and on `text()` when the target id is `id.uuid()`. `onDelete` defaults to `restrict`. `relation` and `inverse` default as described under Relations.
 - `index(name, columns)` takes columns of the same table.
-- Table and column names match `[a-z_][a-z0-9_]*`.
+- Table and column names match `[a-z_][a-zA-Z0-9_]*`.
 
 ## Client API
 

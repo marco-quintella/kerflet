@@ -1,0 +1,49 @@
+import type { Schema } from "../schema/define.ts";
+import type {
+	InferInsert,
+	InferSelect,
+	OrderBy,
+	TablesOfSchema,
+	UpdateData,
+	Where,
+	WithParam,
+	WithResult,
+} from "../schema/type-helpers.ts";
+
+export type Paging<TD> =
+	| { readonly orderBy?: OrderBy<TD>; readonly limit?: undefined; readonly offset?: undefined }
+	| { readonly orderBy: OrderBy<TD>; readonly limit: number; readonly offset?: number };
+
+export type FindManyBase<TD> = { readonly where?: Where<TD> } & Paging<TD>;
+
+export type FindOneBase<TD> = { readonly where: Where<TD>; readonly orderBy?: OrderBy<TD> };
+
+export interface RawQuery {
+	all(): Promise<unknown[]>;
+	get(): Promise<unknown>;
+	run(): Promise<{ changes: number }>;
+}
+
+export interface TableApi<TD, TBL> {
+	findMany<W extends WithParam<TD, TBL> = {}>(
+		args?: FindManyBase<TD> & { readonly with?: W },
+	): Promise<Array<WithResult<TD, TBL, W>>>;
+	findOne<W extends WithParam<TD, TBL> = {}>(
+		args: FindOneBase<TD> & { readonly with?: W },
+	): Promise<WithResult<TD, TBL, W> | null>;
+	insert(values: InferInsert<TD>): Promise<InferSelect<TD>>;
+	insertMany(values: readonly InferInsert<TD>[]): Promise<InferSelect<TD>[]>;
+	update(args: { readonly where: Where<TD>; readonly data: UpdateData<TD> }): Promise<InferSelect<TD>[]>;
+	delete(args: { readonly where: Where<TD> }): Promise<InferSelect<TD>[]>;
+}
+
+export type QueryClient<S extends Schema<any>> = {
+	[Name in keyof TablesOfSchema<S>]: TableApi<TablesOfSchema<S>[Name], TablesOfSchema<S>>;
+} & {
+	sql(strings: TemplateStringsArray, ...values: unknown[]): RawQuery;
+};
+
+export type Client<S extends Schema<any>> = QueryClient<S> & {
+	transaction<R>(fn: (tx: QueryClient<S>) => Promise<R>): Promise<R>;
+	close(): Promise<void>;
+};

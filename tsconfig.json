@@ -1,0 +1,10 @@
+{
+  "extends": "./tsconfig.base.json",
+  "compilerOptions": {
+    "noEmit": true,
+    "rewriteRelativeImportExtensions": false,
+    "declaration": false
+  },
+  "include": ["scripts/**/*.ts", "tests/**/*.ts"],
+  "exclude": ["tests/types/**", "tests/lint-fixtures/**", "tests/formal/**", "node_modules", "examples/**", "formal/**"]
+}
