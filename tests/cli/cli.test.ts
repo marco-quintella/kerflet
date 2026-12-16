@@ -1,5 +1,5 @@
-import { mkdirSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { join, relative } from "node:path";
 import { describe, expect, it } from "vitest";
 import { DEFAULT_SCHEMA, findCode, makeTempProject, parseEnvelope } from "../helpers.ts";
 
@@ -182,6 +182,48 @@ describe("cli contract", () => {
 			expect(nested.status).toBe(0);
 			expect(parseEnvelope(nested.stdout).ok).toBe(true);
 		} finally {
+			project.cleanup();
+		}
+	});
+
+	it("rejects escaping paths for every command before touching the filesystem", () => {
+		const project = makeTempProject();
+		const escaped = mkdtempSync(join(project.dir, "..", "escape-"));
+		rmSync(escaped, { recursive: true, force: true });
+		const escapedRelative = relative(project.dir, escaped).replaceAll("\\", "/");
+		try {
+			const commands: string[][] = [
+				["check"],
+				["doctor"],
+				["migrate", "create", "--name", "x"],
+				["migrate", "apply"],
+				["migrate", "status"],
+			];
+			writeFileSync(
+				join(project.dir, "..", "outside.config.ts"),
+				'import { defineConfig } from "kerflet/config";\n\nexport default defineConfig({});\n',
+				"utf8",
+			);
+			project.writeConfig(
+				`import { defineConfig } from "kerflet/config";\n\nexport default defineConfig({ migrations: "${escapedRelative}/outside-migrations" });\n`,
+			);
+			for (const args of commands) {
+				const label = args.join(" ");
+				const byFlag = project.cli([...args, "--json", "--config", "../outside.config.ts"]);
+				expect(byFlag.status, label).toBe(1);
+				expect(findCode(parseEnvelope(byFlag.stdout), "KRF5002").detail.join(" "), label).toContain(
+					"--config must stay inside the project root",
+				);
+
+				const byField = project.cli([...args, "--json"]);
+				expect(byField.status, label).toBe(1);
+				const finding = findCode(parseEnvelope(byField.stdout), "KRF5002");
+				expect(finding.detail.join(" "), label).toContain("field migrations must stay inside the project root");
+				expect(existsSync(escaped), label).toBe(false);
+			}
+		} finally {
+			rmSync(escaped, { recursive: true, force: true });
+			rmSync(join(project.dir, "..", "outside.config.ts"), { force: true });
 			project.cleanup();
 		}
 	});
