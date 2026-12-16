@@ -48,12 +48,22 @@ export interface ColumnBuilder<
 	unique(): ColumnBuilder<K, V, Nullable, IsId, HasDefault, FkTable, FkRelation, FkInverse>;
 	references<
 		T extends string,
-		Rel extends string | null = null,
-		Inv extends string | null = null,
+		const Options extends
+			| { onDelete?: OnDelete; relation?: string; inverse?: string }
+			| undefined = undefined,
 	>(
 		table: T,
-		options?: { onDelete?: OnDelete; relation?: Rel; inverse?: Inv },
-	): ColumnBuilder<K, V, Nullable, IsId, HasDefault, T, Rel, Inv>;
+		options?: Options,
+	): ColumnBuilder<
+		K,
+		V,
+		Nullable,
+		IsId,
+		HasDefault,
+		T,
+		Options extends { relation: infer Rel extends string } ? Rel : null,
+		Options extends { inverse: infer Inv extends string } ? Inv : null
+	>;
 }
 
 export type AnyColumnBuilder = ColumnBuilder<any, any, any, any, any, any, any, any>;

@@ -170,33 +170,55 @@ export function parseSchema(
 ): SchemaModel {
 	const rawTables: RawTable[] = [];
 	const rawByName = new Map<string, RawTable>();
+	const tableByLower = new Map<string, string>();
 
 	for (const [exportName, def] of Object.entries(tables)) {
 		const name = def.name;
 		if (typeof name !== "string" || !isValidIdentifier(name)) {
 			throw fail("KRF1007", { detail: [`table name ${JSON.stringify(name)}`] });
 		}
+		const existing = tableByLower.get(name.toLowerCase());
+		if (existing !== undefined) {
+			throw fail("KRF1001", {
+				detail: [
+					existing === name
+						? `table ${name} is defined twice as ${exportName}`
+						: `table ${name} collides with table ${existing} (SQLite names are case-insensitive)`,
+				],
+			});
+		}
 		if (exportName !== name) {
 			throw fail("KRF1009", { detail: [`export key ${exportName}`, `table ${name}`] });
-		}
-		if (rawByName.has(name)) {
-			throw fail("KRF1001", { detail: [`table ${name} is defined twice as ${exportName}`] });
 		}
 		const raw = parseRawTable(name, def);
 		rawTables.push(raw);
 		rawByName.set(name, raw);
+		tableByLower.set(name.toLowerCase(), name);
 	}
 
+	const tableNamesLower = new Set(tableByLower.keys());
 	const indexOwners = new Map<string, string>();
 	for (const raw of rawTables) {
 		for (const index of raw.indexes) {
-			const owner = indexOwners.get(index.name);
-			if (owner !== undefined) {
+			const lower = index.name.toLowerCase();
+			if (tableNamesLower.has(lower)) {
 				throw fail("KRF1010", {
-					detail: [`index ${index.name}`, `defined in tables ${owner} and ${raw.name}`],
+					detail: [
+						`index ${index.name}`,
+						`collides with table ${tableByLower.get(lower)}; SQLite tables and indexes share one namespace`,
+					],
 				});
 			}
-			indexOwners.set(index.name, raw.name);
+			const owner = indexOwners.get(lower);
+			if (owner !== undefined) {
+				throw fail("KRF1010", {
+					detail: [
+						`index ${index.name}`,
+						`defined in tables ${owner} and ${raw.name}; SQLite index names are case-insensitive`,
+					],
+				});
+			}
+			indexOwners.set(lower, raw.name);
 		}
 	}
 

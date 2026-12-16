@@ -18,6 +18,7 @@ export type KerfletErrorCode =
 	| "KRF3007"
 	| "KRF3008"
 	| "KRF3009"
+	| "KRF3010"
 	| "KRF4001"
 	| "KRF4002"
 	| "KRF4003"
@@ -30,7 +31,8 @@ export type KerfletErrorCode =
 	| "KRF5001"
 	| "KRF5002"
 	| "KRF5003"
-	| "KRF5004";
+	| "KRF5004"
+	| "KRF5005";
 
 export const ERROR_MESSAGES: Record<KerfletErrorCode, string> = {
 	KRF1001: "duplicate column name",
@@ -52,6 +54,7 @@ export const ERROR_MESSAGES: Record<KerfletErrorCode, string> = {
 	KRF3007: "no schema change",
 	KRF3008: "migration precondition failed",
 	KRF3009: "migration failed",
+	KRF3010: "migration file could not be written",
 	KRF4001: "empty where clause",
 	KRF4002: "nested with is not supported",
 	KRF4003: "nested transaction",
@@ -65,6 +68,7 @@ export const ERROR_MESSAGES: Record<KerfletErrorCode, string> = {
 	KRF5002: "config is invalid",
 	KRF5003: "database not reachable",
 	KRF5004: "schema module failed to load",
+	KRF5005: "unsupported Node.js version",
 };
 
 export const DEFAULT_HINTS: Partial<Record<KerfletErrorCode, string>> = {
@@ -78,7 +82,7 @@ export const DEFAULT_HINTS: Partial<Record<KerfletErrorCode, string>> = {
 	KRF1008: "Use integer() for integer ids and text() for uuid ids.",
 	KRF1009: "Use the table name as the defineSchema key.",
 	KRF1010: "Rename one index; SQLite index names are database-wide.",
-	KRF3001: "Renumber the newer files to close the gap.",
+	KRF3001: "Renumber the newer files to close the gap, or fix the file name.",
 	KRF3002: "Restore the file. Put new changes in a new migration.",
 	KRF3003: "Restore the missing file or point at the right database.",
 	KRF3004: "kerflet migrate apply",
@@ -87,6 +91,7 @@ export const DEFAULT_HINTS: Partial<Record<KerfletErrorCode, string>> = {
 	KRF3007: "Edit the schema first.",
 	KRF3008: "Add .default(), use .nullable(), or backfill in a second migration.",
 	KRF3009: "Fix the SQL in the named file.",
+	KRF3010: "Check write permissions and the migrations directory path.",
 	KRF4001: "Add a condition: where: { id }.",
 	KRF4002: "Load the second level with its own query.",
 	KRF4003: "Keep one transaction() call and pass tx down.",
@@ -100,6 +105,7 @@ export const DEFAULT_HINTS: Partial<Record<KerfletErrorCode, string>> = {
 	KRF5002: "Fix the field named in detail.",
 	KRF5003: "Check the database path and its directory permissions.",
 	KRF5004: "Fix the error named in detail.",
+	KRF5005: "Use Node 22.18+ on the 22 line, or Node 24+, and rerun.",
 };
 
 export const DOCS_BASE = "https://github.com/marco-quintella/kerflet/blob/main/docs/errors.md";

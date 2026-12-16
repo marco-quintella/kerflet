@@ -32,6 +32,17 @@ async function main(): Promise<void> {
 	if (comment !== null) {
 		type _commentAuthor = Expect<Equal<typeof comment.author, InferSelect<typeof users>>>;
 	}
+
+	// unknown relation keys and the raw column name are compile errors
+	// F11 unknown relation keys
+	// @ts-expect-error
+	await db.comments.findOne({ where: { id: 1 }, with: { notARelation: true } });
+	// F11 the raw column name is not a relation name
+	// @ts-expect-error
+	await db.comments.findOne({ where: { id: 1 }, with: { author_id: true } });
+	// F11 the column name is not the relation name
+	// @ts-expect-error
+	await db.posts.findOne({ where: { title: "x" }, with: { authorId: true } });
 }
 
 void main;

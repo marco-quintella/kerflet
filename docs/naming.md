@@ -30,11 +30,21 @@ The product in one sentence: an agent-friendly TypeScript ORM for codebases writ
 Matrix command and raw line:
 
 ```console
-$ GITHUB_TOKEN=$(gh auth token) python3 "$NAMING_SKILL/scripts/check-name.py" kerflet
+# Run check-name.py from the naming-and-brand-identity skill directory.
+# Git Bash on Windows needs a native path for python3; adjust for another OS/profile.
+NAMING_SKILL="$HOME/AppData/Local/hermes/skills/creative/naming-and-brand-identity"
+if command -v cygpath >/dev/null 2>&1; then
+  CHECK_NAME="$(cygpath -w "$NAMING_SKILL/scripts/check-name.py")"
+else
+  CHECK_NAME="$NAMING_SKILL/scripts/check-name.py"
+fi
+GITHUB_TOKEN="$(gh auth token)" python3 "$CHECK_NAME" kerflet
 kerflet | gh_user=404 npm=404 pypi=404 docker=404 | .com=404 .dev=404 .io=404 | gh_repos=0| | gh_desc=0|
 ```
 
-`NAMING_SKILL` points at the `naming-and-brand-identity` skill directory; the full path on this machine is in Reproduce below.
+After publication the same search returns this repository itself, as expected.
+
+`check-name.py` comes from the `naming-and-brand-identity` skill; the full path on this machine is in Reproduce below.
 
 `kerflet` is 7 lowercase ASCII letters, two syllables, same length as the previous wordmark, so the existing lockup geometry still fits.
 
@@ -85,7 +95,13 @@ This proves no use was found on the checked axes on 2026-12-16: GitHub accounts,
 ```console
 # Path varies by OS and Hermes profile; this is the one on this Windows machine.
 NAMING_SKILL="$HOME/AppData/Local/hermes/skills/creative/naming-and-brand-identity"
-GITHUB_TOKEN="$(gh auth token)" python3 "$NAMING_SKILL/scripts/check-name.py" kerflet
+if command -v cygpath >/dev/null 2>&1; then
+  CHECK_NAME="$(cygpath -w "$NAMING_SKILL/scripts/check-name.py")"
+else
+  CHECK_NAME="$NAMING_SKILL/scripts/check-name.py"
+fi
+test -f "$CHECK_NAME"
+GITHUB_TOKEN="$(gh auth token)" python3 "$CHECK_NAME" kerflet
 npm view kerflet version
 curl -s -o /dev/null -w "%{http_code}\n" https://api.github.com/users/kerflet
 for tld in com dev io; do curl -sL -o /dev/null -w "kerflet.$tld=%{http_code}\n" "https://rdap.org/domain/kerflet.$tld"; done

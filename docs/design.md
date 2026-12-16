@@ -264,7 +264,7 @@ All three fields are optional paths with those defaults. A path is resolved from
 | `kerflet migrate status` | `--json`, `--config <path>` | List applied, pending, and unknown migrations |
 | `kerflet doctor` | `--json`, `--config <path>` | Print resolved config, Node version, database file state |
 
-`migrate create --name` must match `[a-z0-9][a-z0-9_-]*`; anything else is a usage error (exit 2).
+`migrate create --name` must match `[a-z0-9][a-z0-9_-]*` in 1 to 64 characters; anything else is a usage error (exit 2).
 
 Exit codes:
 

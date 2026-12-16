@@ -36,7 +36,7 @@ The full list has 38 entries in [docs/failure-modes.md](docs/failure-modes.md). 
 
 ## Quickstart
 
-Needs Node 22.18 or newer and ESM.
+Needs Node 22.18+ on the 22 line, or Node 24+, and ESM.
 
 ```console
 mkdir todo-app && cd todo-app
@@ -119,7 +119,7 @@ error  KRF3006  database differs from schema
   fix: kerflet migrate create --name add-users-bio
 ```
 
-v0.1 targets SQLite through built-in `node:sqlite`, Node 22.18 or newer, ESM, and zero runtime dependencies. PostgreSQL, nested relations, and upsert are planned for later.
+v0.1 targets SQLite through built-in `node:sqlite`, Node 22.18+ on the 22 line or 24+, ESM, and zero runtime dependencies. PostgreSQL, nested relations, and upsert are planned for later.
 
 ## Agents
 

@@ -42,7 +42,7 @@ CLI `--json` output and runtime errors share one shape.
 
 | Code | Message | Meaning | Fix |
 | --- | --- | --- | --- |
-| <a id="krf3001"></a>KRF3001 | migration numbering has a gap | Files must run 0001 to N with names `NNNN_slug.sql`, no missing or repeated number, and a slug matching `[a-z0-9][a-z0-9_-]*`. | Renumber the newer files to close the gap, or fix the file name. |
+| <a id="krf3001"></a>KRF3001 | migration numbering has a gap | Files must run 0001 to N with names `NNNN_slug.sql`, no missing or repeated number, and a slug matching `[a-z0-9][a-z0-9_-]*` in 1 to 64 characters. | Renumber the newer files to close the gap, or fix the file name. |
 | <a id="krf3002"></a>KRF3002 | applied migration was edited | A migration in `_kerflet_migrations` has a different checksum than the file on disk. | Restore the file. Put new changes in a new migration. |
 | <a id="krf3003"></a>KRF3003 | database is ahead of the repo | `_kerflet_migrations` holds a version with no file in `migrations/`. | Restore the missing file or point at the right database. |
 | <a id="krf3004"></a>KRF3004 | pending migrations | Files on disk are not applied to the configured database. | `kerflet migrate apply` |
@@ -51,6 +51,7 @@ CLI `--json` output and runtime errors share one shape.
 | <a id="krf3007"></a>KRF3007 | no schema change | `migrate create` found nothing to change. | Edit the schema first. |
 | <a id="krf3008"></a>KRF3008 | migration precondition failed | A NOT NULL column without a default would be added to a table with rows. | Add `.default()`, use `.nullable()`, or backfill in a second migration. |
 | <a id="krf3009"></a>KRF3009 | migration failed | SQLite rejected a migration file during apply or replay. Nothing was applied. | Fix the SQL in the named file. |
+| <a id="krf3010"></a>KRF3010 | migration file could not be written | Creating a migration file failed at the filesystem, so nothing was written. | Check write permissions and the migrations directory path. |
 
 `KRF3006` carries `detail` lines in a fixed format so an agent can parse them:
 
@@ -84,6 +85,7 @@ type change     posts.views       integer -> text
 | <a id="krf5002"></a>KRF5002 | config is invalid | A required field is missing, has the wrong type, or a path escapes the project root. | Fix the field named in detail; keep `--config` and config paths inside the directory you run Kerflet from. |
 | <a id="krf5003"></a>KRF5003 | database not reachable | The database file cannot be opened or created. | Check the `database` path and its directory permissions. |
 | <a id="krf5004"></a>KRF5004 | schema module failed to load | Importing the schema file threw. | Fix the error named in `detail`. |
+| <a id="krf5005"></a>KRF5005 | unsupported Node.js version | Kerflet requires Node 22.18 or newer on the 22 line, or Node 24 or newer. | Use Node 22.18+ on the 22 line, or Node 24+, and rerun. |
 
 ## Rule for maintainers
 

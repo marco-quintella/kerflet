@@ -21,6 +21,7 @@ const CATALOG = [
 	"KRF3007",
 	"KRF3008",
 	"KRF3009",
+	"KRF3010",
 	"KRF4001",
 	"KRF4002",
 	"KRF4003",
@@ -34,6 +35,7 @@ const CATALOG = [
 	"KRF5002",
 	"KRF5003",
 	"KRF5004",
+	"KRF5005",
 ] as const;
 
 describe("error catalog", () => {

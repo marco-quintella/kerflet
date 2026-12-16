@@ -30,7 +30,7 @@ export async function createMigration(options: CreateMigrationOptions): Promise<
 				fail("KRF3001", {
 					detail: [
 						`invalid migration name ${JSON.stringify(options.name)}`,
-						"expected [a-z0-9][a-z0-9_-]*",
+						"expected [a-z0-9][a-z0-9_-]* in 1 to 64 characters",
 					],
 				}),
 			],
@@ -106,7 +106,7 @@ export async function createMigration(options: CreateMigrationOptions): Promise<
 	} catch (error) {
 		return {
 			findings: [
-				fail("KRF3009", {
+				fail("KRF3010", {
 					detail: [`file ${fileName}`, error instanceof Error ? error.message : String(error)],
 				}),
 			],

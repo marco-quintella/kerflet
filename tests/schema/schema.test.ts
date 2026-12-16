@@ -194,6 +194,20 @@ describe("schema", () => {
 		expect(error.detail.join(" ")).toContain("export key accounts");
 	});
 
+	it("KRF1001 duplicate table definitions and case-insensitive collisions", () => {
+		const first = table("users", { id: id.integer(), name: text() });
+		const second = table("users", { id: id.integer(), email: text() });
+		const duplicate = expectCode(() => defineSchema({ users: first, accounts: second }));
+		expect(duplicate.code).toBe("KRF1001");
+		expect(duplicate.detail.join(" ")).toContain("table users is defined twice as accounts");
+
+		const upper = table("userA", { id: id.integer() });
+		const lower = table("usera", { id: id.integer() });
+		const collision = expectCode(() => defineSchema({ userA: upper, usera: lower }));
+		expect(collision.code).toBe("KRF1001");
+		expect(collision.detail.join(" ")).toContain("case-insensitive");
+	});
+
 	it("KRF1010 index names must be unique across the schema", () => {
 		const users = table("users", { id: id.integer(), name: text() }, [index("dup_idx", ["name"])]);
 		const posts = table("posts", { id: id.integer(), title: text() }, [index("dup_idx", ["title"])]);
@@ -208,6 +222,18 @@ describe("schema", () => {
 			[index("plain_slug_key", ["slug"])],
 		);
 		expect(expectCode(() => defineSchema({ plain, clash })).code).toBe("KRF1010");
+
+		const alpha = table("alpha", { id: id.integer(), value: text() }, [index("dup_idx", ["value"])]);
+		const beta = table("beta", { id: id.integer(), value: text() }, [index("dup_Idx", ["value"])]);
+		const caseClash = expectCode(() => defineSchema({ alpha, beta }));
+		expect(caseClash.code).toBe("KRF1010");
+		expect(caseClash.detail.join(" ")).toContain("case-insensitive");
+
+		const usersTable = table("userA", { id: id.integer() });
+		const notes = table("notes", { id: id.integer(), body: text() }, [index("usera", ["body"])]);
+		const tableClash = expectCode(() => defineSchema({ userA: usersTable, notes }));
+		expect(tableClash.code).toBe("KRF1010");
+		expect(tableClash.detail.join(" ")).toContain("share one namespace");
 	});
 
 	it("derives relation names from camelCase and snake_case foreign keys", () => {

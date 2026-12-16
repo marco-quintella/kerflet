@@ -3,7 +3,7 @@
 ## 0.1.0 (unreleased)
 
 First release. SQLite only, through built-in `node:sqlite`, zero runtime
-dependencies, ESM, Node 22.18 or newer.
+dependencies, ESM, Node 22.18+ on the 22 line or 24+.
 
 ### Added
 

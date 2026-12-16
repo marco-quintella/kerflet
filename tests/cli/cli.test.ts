@@ -1,7 +1,7 @@
 import { existsSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { join, relative } from "node:path";
 import { describe, expect, it } from "vitest";
-import { nodeIsSupported } from "../../packages/kerflet/src/cli/commands/doctor.ts";
+import { nodeIsSupported, nodeUnsupportedFinding } from "../../packages/kerflet/src/cli/commands/doctor.ts";
 import { DEFAULT_SCHEMA, findCode, makeTempProject, parseEnvelope } from "../helpers.ts";
 
 function readyProject(): ReturnType<typeof makeTempProject> {
@@ -257,7 +257,7 @@ describe("cli contract", () => {
 		const project = makeTempProject({ schema: DEFAULT_SCHEMA });
 		const escapedName = "escape-" + Date.now();
 		try {
-			for (const name of ["x/../../evil-writing", "../pwn", "add bio", "UPPER", ""]) {
+			for (const name of ["x/../../evil-writing", "../pwn", "add bio", "UPPER", "", "a".repeat(65)]) {
 				const result = project.cli(["migrate", "create", "--name", name, "--json"]);
 				expect(result.status, name).toBe(2);
 				expect(result.stdout, name).toBe("");
@@ -318,6 +318,12 @@ describe("cli contract", () => {
 		];
 		for (const [version, expected] of cases) {
 			expect(nodeIsSupported(version), version).toBe(expected);
+			const finding = nodeUnsupportedFinding(version);
+			if (expected) expect(finding, version).toBeNull();
+			else {
+				expect(finding?.code, version).toBe("KRF5005");
+				expect(finding?.detail.join(" "), version).toContain(version);
+			}
 		}
 	});
 });

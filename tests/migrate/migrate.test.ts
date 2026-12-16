@@ -31,7 +31,7 @@ describe("migration planner", () => {
 	it("rejects invalid migration names before writing a file", async () => {
 		const project = makeTempProject();
 		try {
-			for (const name of ["../escape", "add bio", "x/../pwn"]) {
+			for (const name of ["../escape", "add bio", "x/../pwn", "a".repeat(65)]) {
 				const result = await createMigration({
 					schemaPath: project.schemaPath,
 					migrationsDir: project.migrationsDir,

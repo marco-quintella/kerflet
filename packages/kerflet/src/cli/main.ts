@@ -2,7 +2,7 @@
 import { findingFromError, isKerfletError } from "../errors.ts";
 import { parseArgs, USAGE, UsageError, type ParsedArgs } from "./args.ts";
 import { execute as checkCommand } from "./commands/check.ts";
-import { execute as doctorCommand } from "./commands/doctor.ts";
+import { execute as doctorCommand, nodeUnsupportedFinding } from "./commands/doctor.ts";
 import { execute as migrateApplyCommand } from "./commands/migrate-apply.ts";
 import { execute as migrateCreateCommand } from "./commands/migrate-create.ts";
 import { execute as migrateStatusCommand } from "./commands/migrate-status.ts";
@@ -18,7 +18,7 @@ function validate(parsed: ParsedArgs): void {
 		if (subcommand === "create") {
 			if (name === undefined) throw new UsageError("migrate create needs --name <slug>");
 			if (!isValidMigrationName(name)) {
-				throw new UsageError("migrate create --name must match [a-z0-9][a-z0-9_-]*");
+				throw new UsageError("migrate create --name must match [a-z0-9][a-z0-9_-]* in 1 to 64 characters");
 			}
 			if (offline) throw new UsageError("--offline is only valid on check");
 			return;
@@ -54,7 +54,18 @@ async function runCli(argv: string[]): Promise<number> {
 
 	let output: CommandOutput;
 	try {
-		if (parsed.command === "check") {
+		const nodeFinding = nodeUnsupportedFinding(process.version);
+		if (nodeFinding !== null) {
+			output = {
+				envelope: {
+					ok: false,
+					command: parsed.command,
+					findings: [findingFromError(nodeFinding)],
+					info: {},
+				},
+				okLine: "",
+			};
+		} else if (parsed.command === "check") {
 			output = await checkCommand(parsed.config, parsed.offline);
 		} else if (parsed.command === "doctor") {
 			output = await doctorCommand(parsed.config);

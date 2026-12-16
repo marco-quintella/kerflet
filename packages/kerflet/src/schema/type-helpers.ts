@@ -115,13 +115,15 @@ export type UpdateData<TD> = TD extends TableDefinition<infer N, infer C>
 	? AtLeastOne<{ [K in WritableKeys<C>]?: InsertColumn<C[K], N> }>
 	: never;
 
-export type DeriveRel<Key extends string, Override> = Override extends string
-	? Override
-	: Key extends `${infer Base}Id`
-		? Base
-		: Key extends `${infer Base}_id`
+export type DeriveRel<Key extends string, Override> = [Override] extends [string]
+	? Extract<Override, string>
+	: Key extends "Id" | "_id"
+		? Key
+		: Key extends `${infer Base}Id`
 			? Base
-			: Key;
+			: Key extends `${infer Base}_id`
+				? Base
+				: Key;
 
 type UnionToIntersection<U> = (U extends unknown ? (arg: U) => void : never) extends (
 	arg: infer I,
@@ -132,7 +134,11 @@ type UnionToIntersection<U> = (U extends unknown ? (arg: U) => void : never) ext
 type Simplify<T> = { [K in keyof T]: T[K] } & {};
 
 type FkColumnsOf<C> = {
-	[K in keyof C]: C[K] extends ColumnBuilder<any, any, infer Nul, any, any, infer T, infer R, any>
+	[K in keyof C]: C[K] extends {
+		readonly __nullable: infer Nul;
+		readonly __fkTable: infer T;
+		readonly __fkRelation: infer R;
+	}
 		? T extends string
 			? { name: DeriveRel<K & string, R>; target: T; nullable: Nul }
 			: never
@@ -158,16 +164,10 @@ export type ForwardMap<TD, TBL> = [FkColumnsOf<ColumnsOf<TD>>] extends [never]
 	: Simplify<UnionToIntersection<DistributeForward<FkColumnsOf<ColumnsOf<TD>>, TBL>>>;
 
 type InverseForOne<SelfName extends string, OtherName extends string, OtherTD> = {
-	[K in keyof ColumnsOf<OtherTD>]: ColumnsOf<OtherTD>[K] extends ColumnBuilder<
-		any,
-		any,
-		any,
-		any,
-		any,
-		infer T,
-		any,
-		infer Inv
-	>
+	[K in keyof ColumnsOf<OtherTD>]: ColumnsOf<OtherTD>[K] extends {
+		readonly __fkTable: infer T;
+		readonly __fkInverse: infer Inv;
+	}
 		? T extends SelfName
 			? Inv extends string
 				? { [P in Inv]: InferSelect<OtherTD>[] }
