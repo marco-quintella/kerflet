@@ -30,7 +30,7 @@ export async function execute(configFlag: string | undefined): Promise<CommandOu
 			info: toInfo(result.info),
 		},
 		okLine: ok
-			? `applied ${result.info.applied.length} migrations, ${result.info.totalApplied} total`
+			? `applied ${result.info.applied.length} migration${result.info.applied.length === 1 ? "" : "s"}, ${result.info.totalApplied} total`
 			: "",
 	};
 }

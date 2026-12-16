@@ -128,7 +128,7 @@ describe("cli contract", () => {
 			expect(create.stdout).toMatch(/^ok {2}wrote .*0001_init\.sql\n$/);
 			const apply = project.cli(["migrate", "apply"]);
 			expect(apply.status).toBe(0);
-			expect(apply.stdout).toBe("ok  applied 1 migrations, 1 total\n");
+			expect(apply.stdout).toBe("ok  applied 1 migration, 1 total\n");
 			const status = project.cli(["migrate", "status"]);
 			expect(status.status).toBe(0);
 			expect(status.stdout).toContain("applied  0001_init");
