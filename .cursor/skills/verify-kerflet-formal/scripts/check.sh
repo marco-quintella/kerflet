@@ -6,7 +6,7 @@ ROOT="$(cd "$SCRIPT_DIR/../../../.." && pwd)"
 if ROOT_NATIVE="$(cd "$ROOT" && pwd -W 2>/dev/null)"; then :; else ROOT_NATIVE="$ROOT"; fi
 cd "$ROOT"
 
-SYNC_COMMIT="dd1587be7fbbbbf9ecf51c4cd3f0889e0d06f012"
+SYNC_COMMIT="7e2258ab4b1471294da31a04fa005ead9f11e478"
 COVERED_FILES=(
   packages/kerflet/src/client/queue.ts
   packages/kerflet/src/client/client.ts

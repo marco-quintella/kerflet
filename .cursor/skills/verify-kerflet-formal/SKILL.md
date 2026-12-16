@@ -21,7 +21,7 @@ cover in plain words; the full models and bounds live in
 
 ## Coverage sync
 
-- Sync commit: `dd1587be7fbbbbf9ecf51c4cd3f0889e0d06f012`
+- Sync commit: `7e2258ab4b1471294da31a04fa005ead9f11e478`
 - At that commit the models above describe the covered files, `lake build`
   succeeds with 13 jobs, TLC reports no invariant violation, and
   `tests/formal/conformance.test.ts` passes against `formal/lean/vectors.json`.
@@ -29,7 +29,7 @@ cover in plain words; the full models and bounds live in
 Before trusting a pass, check whether covered code moved:
 
 ```bash
-git diff --name-only dd1587be7fbbbbf9ecf51c4cd3f0889e0d06f012 -- \
+git diff --name-only 7e2258ab4b1471294da31a04fa005ead9f11e478 -- \
   packages/kerflet/src/client/queue.ts packages/kerflet/src/client/client.ts \
   packages/kerflet/src/client/tx.ts packages/kerflet/src/query/compile.ts \
   packages/kerflet/src/schema/ident.ts packages/kerflet/src/codec/kinds.ts
