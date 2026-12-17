@@ -10,6 +10,7 @@ export default tseslint.config(
 			"examples/**",
 			"formal/**",
 			"artifacts/**",
+			"vendor/**",
 		],
 	},
 	...tseslint.configs.recommended,
