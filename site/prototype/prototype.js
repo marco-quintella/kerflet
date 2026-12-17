@@ -9,7 +9,7 @@
   function readTheme() {
     try {
       return localStorage.getItem(THEME_KEY);
-    } catch (error) {
+    } catch {
       return null;
     }
   }
@@ -17,7 +17,7 @@
   function saveTheme(value) {
     try {
       localStorage.setItem(THEME_KEY, value);
-    } catch (error) {
+    } catch {
       /* storage blocked; theme still applies for this page */
     }
   }
@@ -103,7 +103,7 @@
     var ok = false;
     try {
       ok = document.execCommand("copy");
-    } catch (error) {
+    } catch {
       ok = false;
     }
     document.body.removeChild(area);
