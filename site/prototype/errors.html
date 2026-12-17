@@ -1,0 +1,134 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Error catalog — Kerflet</title>
+  <meta name="description" content="Every stable KRF error code in Kerflet, with its meaning and the command that fixes it.">
+  <link rel="icon" href="../../assets/logo/favicon.svg" type="image/svg+xml">
+  <script>
+    try {
+      if (localStorage.getItem("kerflet-prototype-theme") === "dark") document.documentElement.setAttribute("data-theme", "dark");
+    } catch (error) {}
+  </script>
+  <link rel="stylesheet" href="site.css">
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to content</a>
+
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a class="brand" href="index.html" aria-label="Kerflet home">
+        <img class="lockup logo-light" src="../../assets/logo/lockup-light.svg" alt="Kerflet" width="120" height="32">
+        <img class="lockup logo-dark" src="../../assets/logo/lockup-dark.svg" alt="Kerflet" width="120" height="32">
+        <span class="ver">v0.1.0</span>
+      </a>
+      <nav class="topnav" aria-label="Primary">
+        <a href="quickstart.html">Docs</a>
+        <a href="errors.html" aria-current="page">Errors</a>
+        <a href="../../docs/llms.txt">Agents</a>
+        <a class="gh" href="https://github.com/marco-quintella/kerflet">
+          GitHub
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M7 17 17 7M8 7h9v9"/></svg>
+        </a>
+        <button class="icon-btn" type="button" data-theme-toggle aria-label="Switch to dark theme" title="Dark theme">
+          <svg class="sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"/></svg>
+          <svg class="moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M20 14.5A8.5 8.5 0 1 1 9.5 4a7 7 0 0 0 10.5 10.5Z"/></svg>
+        </button>
+        <button class="icon-btn nav-toggle" type="button" data-nav-toggle aria-label="Open docs navigation" aria-controls="docs-sidebar" aria-expanded="false">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h10"/></svg>
+        </button>
+      </nav>
+    </div>
+  </header>
+  <button class="nav-scrim" type="button" data-nav-scrim aria-label="Close docs navigation" tabindex="-1"></button>
+
+  <div class="doc-shell doc-shell--reference">
+    <aside class="docs-sidebar" id="docs-sidebar" aria-label="Documentation navigation">
+      <div class="side-group">
+        <p class="side-label">Start</p>
+        <a class="side-link" href="index.html">Overview</a>
+        <a class="side-link" href="quickstart.html">Quickstart</a>
+        <a class="side-link" href="../../docs/llms.txt">For agents</a>
+      </div>
+      <div class="side-group">
+        <p class="side-label">Reference</p>
+        <a class="side-link" href="../../docs/design.md">Design</a>
+        <a class="side-link active" href="errors.html" aria-current="page">Error catalog</a>
+        <a class="side-link" href="../../docs/failure-modes.md">Failure modes</a>
+      </div>
+      <div class="side-group">
+        <p class="side-label">Project</p>
+        <a class="side-link" href="../../docs/v0.1-scope.md">v0.1 scope</a>
+        <a class="side-link" href="../../docs/identity.md">Identity</a>
+        <a class="side-link" href="../../docs/naming.md">Naming</a>
+      </div>
+      <p class="side-foot"><b>v0.1.0</b> · Cut to fit.<br>MIT licensed</p>
+    </aside>
+
+    <main class="doc-main catalog-top" id="main">
+      <nav class="breadcrumbs" aria-label="Breadcrumb">
+        <a href="index.html">Docs</a>
+        <span class="sep">/</span>
+        <span>Reference</span>
+        <span class="sep">/</span>
+        <span>Error catalog</span>
+      </nav>
+
+      <div id="error-catalog">
+        <h1>Error catalog</h1>
+        <p class="doc-lede">Every finding and runtime error carries a stable code. Agents match on the code, so a code never changes meaning.</p>
+        <div class="catalog-stats">
+          <span><b>34</b> codes</span>
+          <span><b>4</b> families</span>
+          <span><b>KRF</b> prefix</span>
+          <span>schema · migrations · runtime · CLI &amp; config</span>
+        </div>
+
+        <div class="catalog-controls">
+          <div class="search-box">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4.5 4.5"/></svg>
+            <input id="error-search" type="search" placeholder="Search a code, message, or fix…" aria-label="Search error codes" autocomplete="off" spellcheck="false">
+            <kbd aria-hidden="true">/</kbd>
+          </div>
+          <div class="filters" id="filters" role="group" aria-label="Filter by family"></div>
+        </div>
+
+        <p class="catalog-count" id="catalog-count" aria-live="polite">Showing 34 of 34 codes</p>
+        <div class="err-list" id="error-list"></div>
+        <div class="empty-state" id="catalog-empty" hidden></div>
+      </div>
+
+      <nav class="doc-next" aria-label="Documentation pagination">
+        <a class="doc-next-link" href="../../docs/design.md">
+          <span>Previous</span>
+          <b>Design</b>
+        </a>
+        <a class="doc-next-link next" href="../../docs/failure-modes.md">
+          <span>Next</span>
+          <b>Failure modes →</b>
+        </a>
+      </nav>
+    </main>
+  </div>
+
+  <footer class="footer">
+    <div class="wrap footer-inner">
+      <a class="brand" href="index.html" aria-label="Kerflet home">
+        <img class="lockup logo-light" src="../../assets/logo/lockup-light.svg" alt="Kerflet" width="100" height="26">
+        <img class="lockup logo-dark" src="../../assets/logo/lockup-dark.svg" alt="Kerflet" width="100" height="26">
+      </a>
+      <p class="footer-note">Cut to fit. · MIT</p>
+      <nav class="footer-links" aria-label="Footer">
+        <a href="quickstart.html">Quickstart</a>
+        <a href="errors.html">Errors</a>
+        <a href="../../docs/llms.txt">llms.txt</a>
+        <a href="https://github.com/marco-quintella/kerflet">GitHub</a>
+      </nav>
+    </div>
+  </footer>
+
+  <script src="errors-data.js"></script>
+  <script src="prototype.js"></script>
+</body>
+</html>

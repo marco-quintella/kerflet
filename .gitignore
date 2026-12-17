@@ -17,3 +17,4 @@ formal/tla/.out/
 formal/tla/.tools/
 formal/lean/.lake/
 tests/.tmp-types-*
+site/dist/

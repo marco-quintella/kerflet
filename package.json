@@ -12,6 +12,7 @@
     "build": "tsc -p packages/kerflet/tsconfig.json",
     "test": "vitest run",
     "typecheck:fixtures": "node scripts/verify-type-fixtures.ts",
+    "build:site": "node scripts/build-site.ts",
     "check": "pnpm typecheck && pnpm lint && pnpm build && pnpm test && pnpm typecheck:fixtures",
     "verify:v0.1": "node scripts/verify-v0.1.ts",
     "formal:tla": "bash scripts/formal-tla.sh",
