@@ -20,9 +20,15 @@
   },
   "devDependencies": {
     "@types/node": "22.20.8",
-    "eslint": "9.39.5",
+    "eslint": "10.17.0",
     "typescript": "5.9.3",
     "typescript-eslint": "8.76.0",
     "vitest": "4.1.12"
+  },
+  "pnpm": {
+    "overrides": {
+      "picomatch": "file:vendor/picomatch",
+      "uri-js": "npm:uri-js-replace@1.0.3"
+    }
   }
 }
