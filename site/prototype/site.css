@@ -358,10 +358,10 @@ kbd,
 .hero h1 {
   margin: 18px 0 24px;
   font-size: clamp(68px, 8.6vw, 110px);
-  line-height: 0.88;
+  line-height: 0.9;
   font-weight: 600;
   letter-spacing: -0.055em;
-  text-wrap: balance;
+  white-space: nowrap;
 }
 
 .hero h1 .stop {
