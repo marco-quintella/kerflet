@@ -30,6 +30,7 @@ jobs:
       - run: pnpm lint
       - run: pnpm build
       - run: pnpm test
+      - run: pnpm build:site
       - run: pnpm typecheck:fixtures
 
   quickstart:
