@@ -24,6 +24,14 @@ describe("dependency overrides", () => {
 		expect(picomatch("**/*")("foo/hello\nworld")).toBe(true);
 		expect(picomatch("**/bar")("foo\nbar/bar")).toBe(true);
 		expect(picomatch("**")("hello\rworld")).toBe(true);
+
+		const utils = require(join(REPO_ROOT, "vendor/picomatch/lib/utils.js")) as {
+			removeBackslashes(value: string): string;
+		};
+		expect(utils.removeBackslashes("a\\*b")).toBe("a*b");
+		expect(utils.removeBackslashes("[a\\b]")).toBe("[a\\b]");
+		expect(utils.removeBackslashes("\\[a\\b]")).toBe("[a\\b]");
+		expect(utils.removeBackslashes("a\\\\b")).toBe("ab");
 	});
 
 	it("runs ajv through uri-js-replace with schema references intact", () => {

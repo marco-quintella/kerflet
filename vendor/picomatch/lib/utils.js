@@ -3,7 +3,6 @@
 
 const {
   REGEX_BACKSLASH,
-  REGEX_REMOVE_BACKSLASH,
   REGEX_SPECIAL_CHARS,
   REGEX_SPECIAL_CHARS_GLOBAL
 } = require('./constants');
@@ -28,9 +27,42 @@ exports.isWindows = () => {
 };
 
 exports.removeBackslashes = str => {
-  return str.replace(REGEX_REMOVE_BACKSLASH, match => {
-    return match === '\\' ? '' : match;
-  });
+  let output = '';
+  let index = 0;
+
+  while (index < str.length) {
+    const char = str[index];
+
+    if (char === '[') {
+      let cursor = index + 1;
+      let close = -1;
+
+      while (cursor + 1 < str.length) {
+        if (str[cursor] !== '\\' && str[cursor + 1] === ']') {
+          close = cursor + 1;
+          break;
+        }
+        if (str[cursor] === '\n') break;
+        cursor += 1;
+      }
+
+      if (close !== -1) {
+        output += str.slice(index, close + 1);
+        index = close + 1;
+        continue;
+      }
+    }
+
+    if (char === '\\' && index + 1 < str.length) {
+      index += 1;
+      continue;
+    }
+
+    output += char;
+    index += 1;
+  }
+
+  return output;
 };
 
 exports.escapeLast = (input, char, lastIdx) => {

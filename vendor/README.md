@@ -12,4 +12,6 @@ when `picomatch@4.0.8` or newer is available, then run `pnpm install`.
 Only `index.js`, `posix.js`, `lib/`, `LICENSE`, `README.md`, and
 `package.json` come from the upstream tarball. The patch changes the two
 globstar expressions in `lib/parse.js` from `.` to `[\s\S]` so `**`
-matches line terminators.
+matches line terminators. It also replaces the `REGEX_REMOVE_BACKSLASH`
+regular expression in `lib/utils.js` with a linear scanner so CodeQL does
+not report a polynomial regular expression on vendored source.
