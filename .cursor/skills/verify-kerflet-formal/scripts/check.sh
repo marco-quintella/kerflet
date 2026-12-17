@@ -18,12 +18,17 @@ COVERED_FILES=(
 
 echo "== coverage sync vs $SYNC_COMMIT =="
 if command -v git >/dev/null 2>&1 && git rev-parse --git-dir >/dev/null 2>&1; then
-  CHANGED="$(git diff --name-only "$SYNC_COMMIT" -- "${COVERED_FILES[@]}" 2>/dev/null || true)"
-  if [ -n "$CHANGED" ]; then
-    echo "covered files changed since the sync commit; review the mapping tables before trusting a pass:"
-    printf '  %s\n' $CHANGED
+  if ! git cat-file -e "$SYNC_COMMIT^{commit}" 2>/dev/null; then
+    echo "warn  sync commit $SYNC_COMMIT is unavailable in this checkout; coverage sync unknown"
+  elif CHANGED="$(git diff --name-only "$SYNC_COMMIT" -- "${COVERED_FILES[@]}" 2>/dev/null)"; then
+    if [ -n "$CHANGED" ]; then
+      echo "covered files changed since the sync commit; review the mapping tables before trusting a pass:"
+      printf '  %s\n' $CHANGED
+    else
+      echo "ok  covered files unchanged since the sync commit"
+    fi
   else
-    echo "ok  covered files unchanged since the sync commit"
+    echo "warn  git diff against $SYNC_COMMIT failed; coverage sync unknown"
   fi
 else
   echo "note  not a git checkout; skipping sync diff"

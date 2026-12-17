@@ -105,4 +105,4 @@ Do not stretch the mark, recolor the kerf gap, or place the light wordmark on a 
 | Migrations directory | `migrations/` with `NNNN_slug.sql` files |
 | Migration ledger table | `_kerflet_migrations` |
 | Error codes | `KRF1xxx` schema, `KRF3xxx` migrations, `KRF4xxx` runtime, `KRF5xxx` config |
-| Brand skill | `.cursor/skills/verify-kerflet`, `.cursor/skills/verify-kerflet-formal` |
+| Verification skills | `.cursor/skills/verify-kerflet`, `.cursor/skills/verify-kerflet-formal` |

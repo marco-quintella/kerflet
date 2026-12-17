@@ -26,6 +26,29 @@ async function main(): Promise<void> {
 	// F11 a relation value is true, not an object
 	// @ts-expect-error
 	await db.posts.findMany({ with: { author: { name: true } } });
+
+	// snake_case foreign key column author_id exposes the relation as author
+	const comment = await db.comments.findOne({ where: { id: 1 }, with: { author: true } });
+	if (comment !== null) {
+		type _commentAuthor = Expect<Equal<typeof comment.author, InferSelect<typeof users>>>;
+	}
+
+	// unknown relation keys and the raw column name are compile errors
+	// F11 unknown relation keys
+	// @ts-expect-error
+	await db.comments.findOne({ where: { id: 1 }, with: { notARelation: true } });
+	// F11 the raw column name is not a relation name
+	// @ts-expect-error
+	await db.comments.findOne({ where: { id: 1 }, with: { author_id: true } });
+	// F11 the column name is not the relation name
+	// @ts-expect-error
+	await db.posts.findOne({ where: { title: "x" }, with: { authorId: true } });
+	// F11 a table with no relations rejects every with key
+	// @ts-expect-error
+	await db.tags.findOne({ where: { id: 1 }, with: { bogus: true } });
+	// F11 the column name on a relationless table is not a relation name
+	// @ts-expect-error
+	await db.tags.findOne({ where: { id: 1 }, with: { name: true } });
 }
 
 void main;

@@ -50,6 +50,17 @@ export const posts = table(
 	[index("posts_author_created_idx", ["authorId", "createdAt"])],
 );
 
-export const schema = defineSchema({ users, posts });
+export const comments = table("comments", {
+	id: id.integer(),
+	author_id: integer().references("users"),
+	body: text(),
+});
+
+export const tags = table("tags", {
+	id: id.integer(),
+	name: text(),
+});
+
+export const schema = defineSchema({ users, posts, comments, tags });
 
 export const db = createClient({ schema, database: ":memory:" });

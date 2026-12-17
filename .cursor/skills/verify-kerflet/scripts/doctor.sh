@@ -7,8 +7,8 @@ ROOT="$(cd "$SCRIPT_DIR/../../../.." && pwd)"
 echo "check  node"
 node -e "
 const [major, minor] = process.versions.node.split('.').map(Number);
-const ok = major > 22 || (major === 22 && minor >= 18);
-if (!ok) { console.error('node ' + process.versions.node + ' is older than 22.18'); process.exit(1); }
+const ok = (major === 22 && minor >= 18) || major >= 24;
+if (!ok) { console.error('node ' + process.versions.node + ' is not supported; use Node 22.18+ on the 22 line, or Node 24+'); process.exit(1); }
 console.log('ok  node ' + process.versions.node);
 "
 

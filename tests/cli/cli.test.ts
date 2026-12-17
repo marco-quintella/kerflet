@@ -1,6 +1,7 @@
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { join, relative } from "node:path";
 import { describe, expect, it } from "vitest";
+import { nodeIsSupported, nodeUnsupportedFinding } from "../../packages/kerflet/src/cli/commands/doctor.ts";
 import { DEFAULT_SCHEMA, findCode, makeTempProject, parseEnvelope } from "../helpers.ts";
 
 function readyProject(): ReturnType<typeof makeTempProject> {
@@ -249,6 +250,101 @@ describe("cli contract", () => {
 			}
 		} finally {
 			project.cleanup();
+		}
+	});
+
+	it("rejects migration names that are not slugs or try to escape migrationsDir", () => {
+		const project = makeTempProject({ schema: DEFAULT_SCHEMA });
+		const escapedName = "escape-" + Date.now();
+		try {
+			for (const name of ["x/../../evil-writing", "../pwn", "add bio", "UPPER", "", "a".repeat(65)]) {
+				const result = project.cli(["migrate", "create", "--name", name, "--json"]);
+				expect(result.status, name).toBe(2);
+				expect(result.stdout, name).toBe("");
+				expect(result.stderr, name).toContain("migrate create --name must match [a-z0-9][a-z0-9_-]*");
+			}
+			expect(existsSync(join(project.dir, "..", `${escapedName}.sql`))).toBe(false);
+			expect(existsSync(join(project.dir, "..", "pwn.sql"))).toBe(false);
+			expect(project.cli(["migrate", "create", "--name", "init", "--json"]).status).toBe(0);
+		} finally {
+			project.cleanup();
+		}
+	});
+
+	it("rejects a symlinked migrations directory that resolves outside the project root", () => {
+		const project = makeTempProject();
+		const outside = mkdtempSync(join(project.dir, "..", "linked-outside-"));
+		try {
+			symlinkSync(outside, join(project.dir, "linked-migrations"), process.platform === "win32" ? "junction" : "dir");
+			project.writeConfig(
+				'import { defineConfig } from "kerflet/config";\n\nexport default defineConfig({ migrations: "./linked-migrations" });\n',
+			);
+			const result = project.cli(["migrate", "create", "--name", "init", "--json"]);
+			expect(result.status).toBe(1);
+			const finding = findCode(parseEnvelope(result.stdout), "KRF5002");
+			expect(finding.detail.join(" ")).toContain("field migrations must stay inside the project root");
+			expect(existsSync(join(outside, "0001_init.sql"))).toBe(false);
+		} finally {
+			rmSync(outside, { recursive: true, force: true });
+			project.cleanup();
+		}
+	});
+
+	it("accepts in-root file names that start with two dots", () => {
+		const project = makeTempProject();
+		try {
+			writeFileSync(join(project.dir, "..schema.ts"), DEFAULT_SCHEMA, "utf8");
+			project.writeConfig(
+				'import { defineConfig } from "kerflet/config";\n\nexport default defineConfig({ schema: "./..schema.ts" });\n',
+			);
+			const result = project.cli(["doctor", "--json"]);
+			expect(result.status).toBe(0);
+			expect(parseEnvelope(result.stdout).ok).toBe(true);
+		} finally {
+			project.cleanup();
+		}
+	});
+
+	it("reports a filesystem write failure during migrate create as KRF3010", () => {
+		const project = makeTempProject({ schema: DEFAULT_SCHEMA });
+		try {
+			writeFileSync(join(project.dir, "blocked"), "not a directory", "utf8");
+			project.writeConfig(
+				'import { defineConfig } from "kerflet/config";\n\nexport default defineConfig({ migrations: "./blocked/migrations" });\n',
+			);
+			const result = project.cli(["migrate", "create", "--name", "init", "--json"]);
+			expect(result.status).toBe(1);
+			const envelope = parseEnvelope(result.stdout);
+			expect(envelope.command).toBe("migrate create");
+			expect(envelope.ok).toBe(false);
+			const finding = findCode(envelope, "KRF3010");
+			expect(finding.hint).toContain("Check write permissions");
+			expect(finding.detail.join(" ")).toContain("0001_init.sql");
+		} finally {
+			project.cleanup();
+		}
+	});
+
+	it("nodeIsSupported matches the documented Node range", () => {
+		const cases: Array<[string, boolean]> = [
+			["v22.17.9", false],
+			["v22.18.0", true],
+			["v22.99.0", true],
+			["v23.0.0", false],
+			["v23.11.1", false],
+			["v24.0.0", true],
+			["v26.7.0", true],
+			["not-a-version", false],
+		];
+		for (const [version, expected] of cases) {
+			expect(nodeIsSupported(version), version).toBe(expected);
+			const finding = nodeUnsupportedFinding(version);
+			if (expected) expect(finding, version).toBeNull();
+			else {
+				expect(finding?.code, version).toBe("KRF5005");
+				expect(finding?.detail.join(" "), version).toContain(version);
+				expect(finding?.hint, version).toContain("Node 22.18+");
+			}
 		}
 	});
 });

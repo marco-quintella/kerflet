@@ -131,7 +131,7 @@ are ignored by the repository `.gitignore`.
 Tool versions used for the check recorded below:
 
 - Java: Temurin JRE `21.0.13.1+2` LTS, installed at
-  `C:/Users/2omma/.tools/jre21`.
+  `$HOME/.tools/jre21`.
 - `tla2tools.jar`: downloaded from
   `https://github.com/tlaplus/tlaplus/releases/download/v1.7.4/tla2tools.jar`,
   sha256 `936a262061c914694dfd669a543be24573c45d5aa0ff20a8b96b23d01e050e88`.

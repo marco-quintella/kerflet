@@ -16,7 +16,7 @@ cover in plain words; the full models and bounds live in
 | --- | --- | --- | --- | --- |
 | Client queue and transaction | `NoExternalDuringTx`: while a transaction holds the queue, no external write changes committed state. `AtomicTx`: rollback leaves nothing behind, commits are the only path that publishes, staged writes exist only inside a transaction. | A write from another caller lands between `BEGIN IMMEDIATE` and `COMMIT`/`ROLLBACK`, or a transaction commits partially. | TLA+ model `formal/tla/KerfletClient.tla`, checked by TLC | `packages/kerflet/src/client/queue.ts`, `packages/kerflet/src/client/client.ts`, `packages/kerflet/src/client/tx.ts` |
 | Identifiers | No valid identifier contains a double quote, and quoting a valid identifier adds exactly two quotes. | A schema name breaks out of a quoted SQL identifier. | Lean 4 `formal/lean/Kerflet/Ident.lean` + conformance vectors | `packages/kerflet/src/schema/ident.ts` (`isValidIdentifier`, `IDENTIFIER_PATTERN`), `packages/kerflet/src/query/compile.ts` (`quoteIdent`) |
-| Where and update guards | Every successful update or delete compilation has a well-formed `where`; every update sets at least one column; malformed guards compile to none. | Unbounded update or delete (`KRF4001`), empty update (`KRF4006`). | Lean 4 `formal/lean/Kerflet/Guards.lean` + conformance vectors | `packages/kerflet/src/query/compile.ts` (`hasAnyCondition`, `compileCondition`, update/delete arms of `compileQuery`) |
+| Where and update guards | Every successful update or delete compilation has a well-formed `where`; every update sets at least one column; malformed guards compile to none. | Unbounded update or delete (`KRF4001`), empty update (`KRF4006`). | Lean 4 `formal/lean/Kerflet/Guards.lean` + conformance vectors | `packages/kerflet/src/query/compile.ts` (`hasAnyCondition`, `buildCondition`, update/delete arms and condition compilation of `compileSqlite`) |
 | Boolean and timestamp codecs | Booleans round trip through 0/1 and nothing else is accepted; timestamps round trip inside the JS Date range and everything outside is rejected. | Corrupt or foreign integers read as booleans, out-of-range timestamps accepted. | Lean 4 `formal/lean/Kerflet/Codec.lean` + conformance vectors | `packages/kerflet/src/codec/kinds.ts` (`encodeBoolean`, `decodeBooleanNumber`, `decodeTimestampValue`), `packages/kerflet/src/schema/ident.ts` (`DATE_MIN_MS`, `DATE_MAX_MS`, `isDateInRange`) |
 
 ## Coverage sync
@@ -53,8 +53,9 @@ It runs, in order: the TypeScript conformance replay of `vectors.json`
 the Lean 4 build (`scripts/formal-lean.sh`, pinned `leanprover/lean4:v4.37.0`,
 no Mathlib, no network after toolchain install), and TLC on the TLA+ model
 (`scripts/formal-tla.sh`, pinned `tla2tools.jar` with sha256 check, Java 21).
-It also prints the covered files changed since the sync commit. Exit code 0
-means all three passed.
+It also prints the covered files changed since the sync commit. If the sync
+commit is unavailable or `git diff` fails, that check prints a warning and
+coverage sync is unknown, not clean. Exit code 0 means all three checks passed.
 
 ## Reading a result
 

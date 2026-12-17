@@ -36,7 +36,7 @@ The full list has 38 entries in [docs/failure-modes.md](docs/failure-modes.md). 
 
 ## Quickstart
 
-Needs Node 22.18 or newer and ESM.
+Needs Node 22.18+ on the 22 line, or Node 24+, and ESM.
 
 ```console
 mkdir todo-app && cd todo-app
@@ -119,7 +119,7 @@ error  KRF3006  database differs from schema
   fix: kerflet migrate create --name add-users-bio
 ```
 
-v0.1 targets SQLite through built-in `node:sqlite`, Node 22.18 or newer, ESM, and zero runtime dependencies. PostgreSQL, nested relations, and upsert are planned for later.
+v0.1 targets SQLite through built-in `node:sqlite`, Node 22.18+ on the 22 line or 24+, ESM, and zero runtime dependencies. PostgreSQL, nested relations, and upsert are planned for later.
 
 ## Agents
 
@@ -131,7 +131,7 @@ Read [docs/llms.txt](docs/llms.txt) first. It lists every public export, the can
 | --- | --- |
 | `packages/kerflet` | The `kerflet` package and the `kerflet` CLI |
 | `examples/todo-sqlite` | Example app with four migrations and a script |
-| `tests` | Unit, integration, CLI, type fixtures, and `agent-bugs` tests named after failure ids `F01` to `F38` |
+| `tests` | Unit, integration, CLI, type fixtures, and `agent-bugs` tests named after failure ids, plus the lint and docs tests that carry `F13`, `F37`, and `F38` (all 38 ids have a test) |
 | `formal/tla` | TLA+ model of the client queue and transaction boundary, checked by TLC |
 | `formal/lean` | Lean 4 proofs for identifier, guard, and codec rules, plus shared conformance vectors |
 | `scripts` | Acceptance checks, quickstart and pack smoke, performance probes, formal runners |

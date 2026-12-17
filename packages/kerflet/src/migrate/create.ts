@@ -1,10 +1,10 @@
 import { mkdirSync, writeFileSync } from "node:fs";
-import { join, relative, resolve, sep } from "node:path";
+import { relative, resolve, sep } from "node:path";
 import { fail, type KerfletError } from "../errors.ts";
 import { loadSchemaModule } from "../schema/load.ts";
 import { diffModels } from "./diff.ts";
 import { emitMigrationSql } from "./emit.ts";
-import { loadMigrationFiles, padVersion } from "./files.ts";
+import { isValidMigrationName, loadMigrationFiles, padVersion } from "./files.ts";
 import { replayIntoMemory } from "./replay.ts";
 
 export interface CreateMigrationOptions {
@@ -24,6 +24,19 @@ export interface CreateResult {
 }
 
 export async function createMigration(options: CreateMigrationOptions): Promise<CreateResult> {
+	if (!isValidMigrationName(options.name)) {
+		return {
+			findings: [
+				fail("KRF3001", {
+					detail: [
+						`invalid migration name ${JSON.stringify(options.name)}`,
+						"expected [a-z0-9][a-z0-9_-]* in 1 to 64 characters",
+					],
+				}),
+			],
+			info: { file: "", operations: 0 },
+		};
+	}
 	const target = await loadSchemaModule(options.schemaPath);
 	const loaded = loadMigrationFiles(options.migrationsDir);
 	if (loaded.findings.length > 0) {
@@ -79,9 +92,27 @@ export async function createMigration(options: CreateMigrationOptions): Promise<
 
 	const version = loaded.files.length + 1;
 	const fileName = `${padVersion(version)}_${options.name}.sql`;
-	const fullPath = join(options.migrationsDir, fileName);
-	mkdirSync(options.migrationsDir, { recursive: true });
-	writeFileSync(fullPath, emitMigrationSql(diff, target), "utf8");
-	const reportPath = relative(process.cwd(), resolve(fullPath)).split(sep).join("/");
+	const migrationsRoot = resolve(options.migrationsDir);
+	const fullPath = resolve(migrationsRoot, fileName);
+	if (relative(migrationsRoot, fullPath) !== fileName) {
+		return {
+			findings: [fail("KRF3001", { detail: [`invalid migration path ${fileName}`] })],
+			info: { file: "", operations: 0 },
+		};
+	}
+	try {
+		mkdirSync(migrationsRoot, { recursive: true });
+		writeFileSync(fullPath, emitMigrationSql(diff, target), "utf8");
+	} catch (error) {
+		return {
+			findings: [
+				fail("KRF3010", {
+					detail: [`file ${fileName}`, error instanceof Error ? error.message : String(error)],
+				}),
+			],
+			info: { file: "", operations: 0 },
+		};
+	}
+	const reportPath = relative(process.cwd(), fullPath).split(sep).join("/");
 	return { findings: [], info: { file: reportPath, operations: diff.supported.length } };
 }

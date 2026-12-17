@@ -140,7 +140,7 @@ Runtime guards in the compiler: `update` and `delete` with no condition throw `K
 
 Relations come from foreign keys on `id` columns.
 
-- Forward relation: on the table that holds the foreign key. The name is the column name without the `Id` suffix, or the column name when it has no suffix. The value is the target row or `null` when the key is null.
+- Forward relation: on the table that holds the foreign key. The name is the column name without the `Id` or `_id` suffix, or the column name when it has no suffix. The value is the target row or `null` when the key is null.
 - Inverse relation: on the target table. The name is the source table name by default.
 - Both names can be overridden with `relation` and `inverse` in `.references()`.
 
@@ -162,7 +162,7 @@ Types are derived from the schema module through `defineSchema`. The exported he
 | `with` | Keys are relation names of that table. Nested keys are errors. Forward relation is `Target \| null` when the key column is nullable. Inverse relation is `Target[]`. |
 | `update` `data` | At least one writable column. `id` is not writable. |
 
-Proof lives in `tests/types/`. Each rule has a positive fixture and a `@ts-expect-error` fixture. The acceptance script removes one marker at random and requires `tsc` to fail.
+Proof lives in `tests/types/`. Each rule has a positive fixture and a `@ts-expect-error` fixture. The acceptance script removes each marker one at a time and requires `tsc` to fail.
 
 ## Schema DSL
 
@@ -203,7 +203,8 @@ Rules:
 - `.default(value)`, `.defaultNow()`, and auto ids make the insert key optional. `.defaultNow()` exists on `timestamp()` only.
 - `.unique()` creates a unique index named `<table>_<column>_key`.
 - `.references(table, options)` is valid on `integer()` when the target id is `id.integer()`, and on `text()` when the target id is `id.uuid()`. `onDelete` defaults to `restrict`. `relation` and `inverse` default as described under Relations.
-- `index(name, columns)` takes columns of the same table.
+- `index(name, columns)` takes columns of the same table. Table names are unique case-insensitively (`KRF1001`). Index names, including generated `<table>_<column>_key` names, are unique case-insensitively across the schema and share SQLite's namespace with table names (`KRF1010`).
+- `defineSchema({ ... })` keys must equal the table names (`KRF1009`).
 - Table and column names match `[a-z_][a-zA-Z0-9_]*`.
 
 ## Client API
@@ -258,10 +259,12 @@ All three fields are optional paths with those defaults. A path is resolved from
 | Command | Flags | Purpose |
 | --- | --- | --- |
 | `kerflet check` | `--json`, `--config <path>`, `--offline` | Run the full gate |
-| `kerflet migrate create` | `--name <slug>`, `--json` | Diff schema against replayed migrations and write `NNNN_slug.sql` |
-| `kerflet migrate apply` | `--json` | Apply pending migrations in one transaction |
-| `kerflet migrate status` | `--json` | List applied, pending, and unknown migrations |
-| `kerflet doctor` | `--json` | Print resolved config, Node version, database file state |
+| `kerflet migrate create` | `--name <slug>`, `--json`, `--config <path>` | Diff schema against replayed migrations and write `NNNN_slug.sql` |
+| `kerflet migrate apply` | `--json`, `--config <path>` | Apply pending migrations in one transaction |
+| `kerflet migrate status` | `--json`, `--config <path>` | List applied, pending, and unknown migrations |
+| `kerflet doctor` | `--json`, `--config <path>` | Print resolved config, Node version, database file state |
+
+`migrate create --name` must match `[a-z0-9][a-z0-9_-]*` in 1 to 64 characters; anything else is a usage error (exit 2).
 
 Exit codes:
 
@@ -314,7 +317,7 @@ error  KRF3006  database differs from schema
 
 ### Migration files
 
-- Name: `NNNN_slug.sql`, `NNNN` from `0001`, `slug` in `[a-z0-9][a-z0-9_-]*`.
+- Name: `NNNN_slug.sql`, `NNNN` from `0001`, `slug` in `[a-z0-9][a-z0-9_-]*` in 1 to 64 characters.
 - Content: plain SQLite SQL in UTF-8 with LF line endings. No down section in v0.1.
 - Checksum: SHA-256 of the file bytes after CRLF to LF normalization.
 - Ledger table: `_kerflet_migrations(version INTEGER PRIMARY KEY, name TEXT NOT NULL, checksum TEXT NOT NULL, applied_at TEXT NOT NULL)`. `applied_at` is an ISO-8601 UTC string.

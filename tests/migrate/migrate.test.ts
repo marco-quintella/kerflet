@@ -1,3 +1,5 @@
+import { existsSync, mkdirSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { createMigration } from "../../packages/kerflet/src/migrate/create.ts";
 import { diffModels, formatDriftLine } from "../../packages/kerflet/src/migrate/diff.ts";
@@ -26,6 +28,43 @@ const baseSchema = defineSchema({
 });
 
 describe("migration planner", () => {
+	it("rejects invalid migration names before writing a file", async () => {
+		const project = makeTempProject();
+		try {
+			for (const name of ["../escape", "add bio", "x/../pwn", "a".repeat(65)]) {
+				const result = await createMigration({
+					schemaPath: project.schemaPath,
+					migrationsDir: project.migrationsDir,
+					name,
+				});
+				const finding = result.findings.find((item) => item.code === "KRF3001");
+				expect(finding?.detail.join(" "), name).toContain("invalid migration name");
+			}
+			expect(existsSync(join(project.dir, "escape.sql"))).toBe(false);
+			expect(existsSync(join(project.dir, "pwn.sql"))).toBe(false);
+		} finally {
+			project.cleanup();
+		}
+	});
+
+	it("rejects migration file slugs longer than 64 characters", () => {
+		const project = makeTempProject();
+		try {
+			mkdirSync(project.migrationsDir, { recursive: true });
+			writeFileSync(
+				join(project.migrationsDir, `0001_${"a".repeat(65)}.sql`),
+				'CREATE TABLE "t" ("id" integer primary key);\n',
+				"utf8",
+			);
+			const loaded = loadMigrationFiles(project.migrationsDir);
+			expect(loaded.files).toEqual([]);
+			expect(loaded.findings.map((findingItem) => findingItem.code)).toContain("KRF3001");
+			expect(loaded.findings[0]?.detail.join(" ")).toContain("invalid migration file name");
+		} finally {
+			project.cleanup();
+		}
+	});
+
 	it("emits deterministic SQL for an initial schema", () => {
 		const model = baseSchema.model;
 		const diff = diffModels(emptySchemaModel(), model);
