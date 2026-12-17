@@ -1,0 +1,285 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Quickstart — Kerflet</title>
+  <meta name="description" content="Install Kerflet, define a schema, create the first migration, and query typed rows.">
+  <link rel="icon" href="../../assets/logo/favicon.svg" type="image/svg+xml">
+  <script>
+    try {
+      if (localStorage.getItem("kerflet-prototype-theme") === "dark") document.documentElement.setAttribute("data-theme", "dark");
+    } catch (error) {}
+  </script>
+  <link rel="stylesheet" href="site.css">
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to content</a>
+
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a class="brand" href="index.html" aria-label="Kerflet home">
+        <img class="lockup logo-light" src="../../assets/logo/lockup-light.svg" alt="Kerflet" width="120" height="32">
+        <img class="lockup logo-dark" src="../../assets/logo/lockup-dark.svg" alt="Kerflet" width="120" height="32">
+        <span class="ver">v0.1.0</span>
+      </a>
+      <nav class="topnav" aria-label="Primary">
+        <a href="quickstart.html" aria-current="page">Docs</a>
+        <a href="errors.html">Errors</a>
+        <a href="../../docs/llms.txt">Agents</a>
+        <a class="gh" href="https://github.com/marco-quintella/kerflet">
+          GitHub
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M7 17 17 7M8 7h9v9"/></svg>
+        </a>
+        <button class="icon-btn" type="button" data-theme-toggle aria-label="Switch to dark theme" title="Dark theme">
+          <svg class="sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"/></svg>
+          <svg class="moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M20 14.5A8.5 8.5 0 1 1 9.5 4a7 7 0 0 0 10.5 10.5Z"/></svg>
+        </button>
+        <button class="icon-btn nav-toggle" type="button" data-nav-toggle aria-label="Open docs navigation" aria-controls="docs-sidebar" aria-expanded="false">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h10"/></svg>
+        </button>
+      </nav>
+    </div>
+  </header>
+  <button class="nav-scrim" type="button" data-nav-scrim aria-label="Close docs navigation" tabindex="-1"></button>
+
+  <div class="doc-shell">
+    <aside class="docs-sidebar" id="docs-sidebar" aria-label="Documentation navigation">
+      <div class="side-group">
+        <p class="side-label">Start</p>
+        <a class="side-link" href="index.html">Overview</a>
+        <a class="side-link active" href="quickstart.html" aria-current="page">Quickstart</a>
+        <a class="side-link" href="../../docs/llms.txt">For agents</a>
+      </div>
+      <div class="side-group">
+        <p class="side-label">Reference</p>
+        <a class="side-link" href="../../docs/design.md">Design</a>
+        <a class="side-link" href="errors.html">Error catalog</a>
+        <a class="side-link" href="../../docs/failure-modes.md">Failure modes</a>
+      </div>
+      <div class="side-group">
+        <p class="side-label">Project</p>
+        <a class="side-link" href="../../docs/v0.1-scope.md">v0.1 scope</a>
+        <a class="side-link" href="../../docs/identity.md">Identity</a>
+        <a class="side-link" href="../../docs/naming.md">Naming</a>
+      </div>
+      <p class="side-foot"><b>v0.1.0</b> · Cut to fit.<br>MIT licensed</p>
+    </aside>
+
+    <main class="doc-main" id="main">
+      <nav class="breadcrumbs" aria-label="Breadcrumb">
+        <a href="index.html">Docs</a>
+        <span class="sep">/</span>
+        <span>Start</span>
+        <span class="sep">/</span>
+        <span>Quickstart</span>
+      </nav>
+
+      <h1>Quickstart</h1>
+      <p class="doc-lede">From an empty directory to a checked schema, a migrated SQLite database, and typed rows. Five steps, one loop.</p>
+      <div class="doc-meta">
+        <span class="tag">Node 22.18+ / 24+</span>
+        <span class="tag">ESM</span>
+        <span class="tag">SQLite</span>
+        <span class="tag">5 steps</span>
+      </div>
+
+      <article class="prose">
+        <section id="install">
+          <span class="step">01 / Install</span>
+          <h2>Create the project</h2>
+          <p>Kerflet is zero runtime dependencies and needs ESM. Node 22.18+ on the 22 line, or Node 24+, is required.</p>
+          <div class="codeblock">
+            <div class="codeblock-head">
+              <span class="name">console</span>
+              <button class="copy-btn" type="button" data-copy="code-install" data-label="Copy" aria-label="Copy install commands">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><rect x="8" y="8" width="11" height="11" rx="2"/><path d="M5 15V6a1 1 0 0 1 1-1h9"/></svg>
+                <span data-copy-label>Copy</span>
+              </button>
+            </div>
+            <pre><code id="code-install"><span class="dim">$</span> mkdir todo-app &amp;&amp; cd todo-app
+<span class="dim">$</span> npm init -y
+<span class="dim">$</span> npm pkg set type=module
+<span class="dim">$</span> npm install kerflet</code></pre>
+          </div>
+        </section>
+
+        <section id="schema">
+          <span class="step">02 / Schema</span>
+          <h2>Define the schema</h2>
+          <p>Create <code>src/db/schema.ts</code>. The schema is the single source for row types, query inputs, and migrations.</p>
+          <div class="codeblock">
+            <div class="codeblock-head">
+              <span class="name">src/db/schema.ts</span>
+              <button class="copy-btn" type="button" data-copy="code-schema" data-label="Copy" aria-label="Copy schema example">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><rect x="8" y="8" width="11" height="11" rx="2"/><path d="M5 15V6a1 1 0 0 1 1-1h9"/></svg>
+                <span data-copy-label>Copy</span>
+              </button>
+            </div>
+            <pre><code id="code-schema"><span class="k">import</span> {
+  <span class="f">defineSchema</span>, <span class="f">table</span>, <span class="f">id</span>, <span class="f">text</span>,
+  <span class="f">integer</span>, <span class="f">boolean</span>, <span class="f">timestamp</span>, <span class="f">index</span>,
+} <span class="k">from</span> <span class="s">'kerflet/schema'</span>;
+
+<span class="k">export const</span> users = <span class="f">table</span>(<span class="s">'users'</span>, {
+  id: <span class="f">id.integer</span>(),
+  email: <span class="f">text</span>().<span class="f">unique</span>(),
+  name: <span class="f">text</span>(),
+  createdAt: <span class="f">timestamp</span>().<span class="f">defaultNow</span>(),
+});
+
+<span class="k">export const</span> todos = <span class="f">table</span>(
+  <span class="s">'todos'</span>,
+  {
+    id: <span class="f">id.uuid</span>(),
+    userId: <span class="f">integer</span>().<span class="f">references</span>(<span class="s">'users'</span>, { onDelete: <span class="s">'cascade'</span> }),
+    title: <span class="f">text</span>(),
+    done: <span class="f">boolean</span>().<span class="f">default</span>(<span class="k">false</span>),
+    createdAt: <span class="f">timestamp</span>().<span class="f">defaultNow</span>(),
+  },
+  [<span class="f">index</span>(<span class="s">'todos_user_done_idx'</span>, [<span class="s">'userId'</span>, <span class="s">'done'</span>])],
+);
+
+<span class="k">export default</span> <span class="f">defineSchema</span>({ users, todos });</code></pre>
+          </div>
+          <p>Column names keep their key in the schema. A <code>userId</code> foreign key exposes the forward relation as <code>user</code>; <code>user_id</code> does the same.</p>
+        </section>
+
+        <section id="config">
+          <span class="step">03 / Config</span>
+          <h2>Point at the files</h2>
+          <p>Create <code>kerflet.config.ts</code>. Defaults resolve from the config file directory, and every path must stay inside the directory you run Kerflet from.</p>
+          <div class="codeblock">
+            <div class="codeblock-head">
+              <span class="name">kerflet.config.ts</span>
+              <button class="copy-btn" type="button" data-copy="code-config" data-label="Copy" aria-label="Copy config example">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><rect x="8" y="8" width="11" height="11" rx="2"/><path d="M5 15V6a1 1 0 0 1 1-1h9"/></svg>
+                <span data-copy-label>Copy</span>
+              </button>
+            </div>
+            <pre><code id="code-config"><span class="k">import</span> { <span class="f">defineConfig</span> } <span class="k">from</span> <span class="s">'kerflet/config'</span>;
+
+<span class="k">export default</span> <span class="f">defineConfig</span>({
+  schema: <span class="s">'./src/db/schema.ts'</span>,
+  database: <span class="s">'./data/app.db'</span>,
+  migrations: <span class="s">'./migrations'</span>,
+});</code></pre>
+          </div>
+          <div class="note">
+            <span class="note-mark" aria-hidden="true"></span>
+            <div>
+              <p class="note-label">Path rule</p>
+              <p><code>--config</code> and the resolved schema, database, and migrations paths must stay inside the current working directory. Anything that escapes fails with <code>KRF5002</code> before a file is read.</p>
+            </div>
+          </div>
+        </section>
+
+        <section id="migrate">
+          <span class="step">04 / Migrate</span>
+          <h2>Create, apply, check</h2>
+          <p>Generate the first migration from the diff against an empty database, apply it, then run the gate.</p>
+          <div class="codeblock">
+            <div class="codeblock-head">
+              <span class="name">console</span>
+              <button class="copy-btn" type="button" data-copy="code-migrate" data-label="Copy" aria-label="Copy migration commands">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><rect x="8" y="8" width="11" height="11" rx="2"/><path d="M5 15V6a1 1 0 0 1 1-1h9"/></svg>
+                <span data-copy-label>Copy</span>
+              </button>
+            </div>
+            <pre><code id="code-migrate"><span class="dim">$</span> npx kerflet migrate create --name create-tables
+<span class="ok">ok</span>  wrote migrations/0001_create-tables.sql
+<span class="dim">$</span> npx kerflet migrate apply
+<span class="ok">ok</span>  applied 1 migration, 1 total
+<span class="dim">$</span> npx kerflet check
+<span class="ok">ok</span>  schema valid, migrations replay clean, 0 pending</code></pre>
+          </div>
+          <p>Change the schema, then run the same loop. If a change drops or alters an existing column, <code>migrate create</code> exits 1 with <code>KRF3005</code> and names the hand-written SQL you need.</p>
+        </section>
+
+        <section id="query">
+          <span class="step">05 / Query</span>
+          <h2>Use typed rows</h2>
+          <p>Import the same schema in application code. No generated client sits between the schema and the query.</p>
+          <div class="codeblock">
+            <div class="codeblock-head">
+              <span class="name">src/server.ts</span>
+              <button class="copy-btn" type="button" data-copy="code-query" data-label="Copy" aria-label="Copy query example">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><rect x="8" y="8" width="11" height="11" rx="2"/><path d="M5 15V6a1 1 0 0 1 1-1h9"/></svg>
+                <span data-copy-label>Copy</span>
+              </button>
+            </div>
+            <pre><code id="code-query"><span class="k">import</span> { <span class="f">createClient</span> } <span class="k">from</span> <span class="s">'kerflet'</span>;
+<span class="k">import</span> schema <span class="k">from</span> <span class="s">'./db/schema.ts'</span>;
+
+<span class="k">const</span> db = <span class="f">createClient</span>({ schema, database: <span class="s">'./data/app.db'</span> });
+
+<span class="k">const</span> page = <span class="k">await</span> db.todos.<span class="f">findMany</span>({
+  where: { done: <span class="k">false</span> },
+  orderBy: [{ createdAt: <span class="s">'desc'</span> }, { id: <span class="s">'asc'</span> }],
+  limit: <span class="s">20</span>,
+  with: { user: <span class="k">true</span> },
+});</code></pre>
+          </div>
+          <div class="codeblock">
+            <div class="codeblock-head">
+              <span class="name">when the schema drifts</span>
+              <button class="copy-btn" type="button" data-copy="code-drift" data-label="Copy" aria-label="Copy check output">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><rect x="8" y="8" width="11" height="11" rx="2"/><path d="M5 15V6a1 1 0 0 1 1-1h9"/></svg>
+                <span data-copy-label>Copy</span>
+              </button>
+            </div>
+            <pre><code id="code-drift"><span class="dim">$</span> kerflet check
+<span class="b">error</span>  <span class="err">KRF3006</span>  database differs from schema
+  missing column  users.bio    <span class="dim">(text, nullable)</span>
+  <span class="ok">fix:</span> kerflet migrate create --name add-users-bio</code></pre>
+          </div>
+        </section>
+
+        <nav class="doc-next" aria-label="Documentation pagination">
+          <a class="doc-next-link" href="index.html">
+            <span>Previous</span>
+            <b>Overview</b>
+          </a>
+          <a class="doc-next-link next" href="../../docs/design.md">
+            <span>Next</span>
+            <b>Design →</b>
+          </a>
+        </nav>
+      </article>
+    </main>
+
+    <aside class="doc-toc" aria-label="On this page">
+      <p class="toc-label">On this page</p>
+      <nav class="toc-links">
+        <a href="#install">Install</a>
+        <a href="#schema">Define the schema</a>
+        <a href="#config">Configure paths</a>
+        <a href="#migrate">Create, apply, check</a>
+        <a href="#query">Query rows</a>
+      </nav>
+      <div class="toc-source">
+        Prototype route <code>/docs/quickstart/</code><br>
+        Source <a href="https://github.com/marco-quintella/kerflet/blob/main/README.md">README.md</a>
+      </div>
+    </aside>
+  </div>
+
+  <footer class="footer">
+    <div class="wrap footer-inner">
+      <a class="brand" href="index.html" aria-label="Kerflet home">
+        <img class="lockup logo-light" src="../../assets/logo/lockup-light.svg" alt="Kerflet" width="100" height="26">
+        <img class="lockup logo-dark" src="../../assets/logo/lockup-dark.svg" alt="Kerflet" width="100" height="26">
+      </a>
+      <p class="footer-note">Cut to fit. · MIT</p>
+      <nav class="footer-links" aria-label="Footer">
+        <a href="quickstart.html">Quickstart</a>
+        <a href="errors.html">Errors</a>
+        <a href="../../docs/llms.txt">llms.txt</a>
+        <a href="https://github.com/marco-quintella/kerflet">GitHub</a>
+      </nav>
+    </div>
+  </footer>
+
+  <script src="prototype.js"></script>
+</body>
+</html>
