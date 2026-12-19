@@ -45,9 +45,10 @@ const pkg = JSON.parse(read("packages/kerflet/package.json")) as {
 };
 check("v0.2 package version", pkg.version === "0.2.0", `version=${pkg.version ?? "missing"}`);
 check(
-	"pg is an optional peer dependency",
-	pkg.peerDependencies?.pg !== undefined && pkg.peerDependenciesMeta?.pg?.optional === true,
-	`peer=${pkg.peerDependencies?.pg ?? "missing"}`,
+	"SQLite runtime has no dependencies and PostgreSQL is installed by the app",
+	Object.keys((pkg as { dependencies?: Record<string, string> }).dependencies ?? {}).length === 0 &&
+		pkg.peerDependencies?.pg === undefined,
+	`peer=${pkg.peerDependencies?.pg ?? "absent"}`,
 );
 
 for (const path of [

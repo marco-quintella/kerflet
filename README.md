@@ -123,7 +123,7 @@ error  KRF3006  database differs from schema
   fix: kerflet migrate create --name add-users-bio
 ```
 
-v0.2 supports SQLite through built-in `node:sqlite` and PostgreSQL through an optional `pg` peer dependency, on Node 22.18+ on the 22 line or 24+, ESM. It keeps zero runtime dependencies for SQLite apps, loads relations up to two levels, and ships `kerflet init` scaffolding. Upsert, savepoints, and aggregates remain planned for later.
+v0.2 supports SQLite through built-in `node:sqlite` and PostgreSQL through `pg`, installed by the app, on Node 22.18+ on the 22 line or 24+, ESM. It keeps zero runtime dependencies for SQLite apps, loads relations up to two levels, and ships `kerflet init` scaffolding. Upsert, savepoints, and aggregates remain planned for later.
 
 ## Agents
 

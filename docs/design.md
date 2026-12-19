@@ -10,7 +10,7 @@ This document is the v0.2 contract. It records the decisions the scope plan depe
 4. Fail at the earliest gate. Types first, then `kerflet check`, then migration preconditions, then the runtime boundary.
 5. Diagnostics an agent can act on. Every failure has a stable code, a one-line message, detail lines, a fix command, and a docs link.
 6. The migration history is the database. Diffs and drift checks replay the real migration files in a disposable SQLite or PostgreSQL schema and read the schema back. There are no snapshot files to drift.
-7. Zero runtime dependencies for SQLite. The package uses Node built-ins only; PostgreSQL is an optional `pg` peer dependency loaded lazily.
+7. Zero runtime dependencies for SQLite. The package uses Node built-ins only; PostgreSQL apps install `pg` themselves; Kerflet loads it lazily.
 
 ## Runtime
 
@@ -20,7 +20,7 @@ This document is the v0.2 contract. It records the decisions the scope plan depe
 | Modules | ESM only |
 | TypeScript | 5.8 or newer, `erasableSyntaxOnly` on, `.ts` import extensions, `rewriteRelativeImportExtensions` for builds |
 | SQLite | `node:sqlite` (`DatabaseSync`), synchronous driver, no native module |
-| PostgreSQL | optional `pg` peer dependency, async driver, loaded only when `dialect: "postgres"` |
+| PostgreSQL | `pg` installed by the app, async driver, loaded only when `dialect: "postgres"` |
 | Runtime dependencies | none (PostgreSQL apps install `pg` themselves) |
 
 Node 22.18 runs erasable TypeScript without a loader, and `node:sqlite` ships in the binary. The CLI imports `kerflet.config.ts` and `schema.ts` directly. Schema and config files use erasable syntax only.
@@ -361,6 +361,6 @@ error  KRF3006  database differs from schema
 | Nested transactions and savepoints | v0.2 | `KRF4003` points at restructuring the unit. |
 | Natural and composite primary keys | Later | One `id` column per table keeps ids, relations, and types simple. |
 | `select` narrowing, aggregates, `groupBy` | Later | Not needed to prove the thesis. |
-| Postgres driver | Shipped in v0.2 | Optional `pg` peer, same typed surface, migrations, introspection, check and CLI. |
+| Postgres driver | Shipped in v0.2 | App-installed `pg`, same typed surface, migrations, introspection, check and CLI. |
 | `kerflet init` scaffolding | Shipped in v0.2 | Creates config, schema, first migration and validates for SQLite or PostgreSQL. |
 | Agent evaluation harness | v0.2 | Task runner and report live in `bench/agent-eval`. |

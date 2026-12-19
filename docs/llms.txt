@@ -38,7 +38,7 @@ Exports: createClient, KerfletError, ERROR_MESSAGES, docsUrl. Type helpers: Infe
 
 const db = createClient({ schema, database: "./data/app.db" });
 
-For PostgreSQL pass dialect: "postgres" and a postgres:// URL as database. Install the optional pg peer dependency in the app. dialect defaults to "sqlite".
+For PostgreSQL pass dialect: "postgres" and a postgres:// URL as database. Install pg in the app. dialect defaults to "sqlite".
 
 - db.<table>.findMany({ where?, orderBy?, limit?, offset?, with? })
 - db.<table>.findOne({ where, orderBy?, with? })
