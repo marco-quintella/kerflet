@@ -11,6 +11,8 @@ type PgClient = {
 	end(): Promise<void>;
 };
 
+const PG_MODULE = "pg";
+
 type PgModule = {
 	Client: new (config: { connectionString: string }) => PgClient;
 	types: { setTypeParser(oid: number, parser: (value: string) => unknown): void };
@@ -61,7 +63,7 @@ export function openPostgresDriver(connectionString: string): Driver {
 		if (connectPromise !== null) return connectPromise;
 		connectPromise = (async () => {
 			try {
-				const pg = (await import("pg")) as unknown as PgModule;
+				const pg = (await import(PG_MODULE)) as unknown as PgModule;
 				pg.types.setTypeParser(20, (value) => Number(value));
 				const next = new pg.Client({ connectionString }) as unknown as PgClient;
 				await next.connect();
