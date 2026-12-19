@@ -13,7 +13,7 @@ Gates, from earliest to latest:
 | Lint | The shipped ESLint preset | A standard rule flags the pattern |
 | Docs | `docs/llms.txt` | The guide shows the one right way; a test keeps it in sync with the exports |
 
-There are 38 entries. Every entry marked `v0.1` has a test whose name carries the `F` id: most live in `tests/agent-bugs/`, while the Lint and Docs entries wrap their lint fixture or docs sync check in tests carrying `F13`, `F37`, and `F38`.
+There are 41 entries: 38 shipped in v0.1 and 3 added in v0.2. Every entry marked `v0.1` has a test whose name carries the `F` id: most live in `tests/agent-bugs/`, while the Lint and Docs entries wrap their lint fixture or docs sync check in tests carrying `F13`, `F37`, and `F38`.
 
 ## Schema and types
 
@@ -34,7 +34,7 @@ There are 38 entries. Every entry marked `v0.1` has a test whose name carries th
 | F08 | Lets rows arrive as `any`, or casts them | Invented fields and wrong null handling | Runtime | Every row is parsed at the boundary; `KRF4004` | v0.1 |
 | F09 | Loads relations lazily inside a loop | N+1 queries | Design | No lazy loading. `with` adds one batched query per relation | v0.1 |
 | F10 | Uses `limit` or `offset` without `orderBy` | Unstable pages, skipped or repeated rows | Type | Paged queries require `orderBy`; `offset` also requires `limit` | v0.1 |
-| F11 | Loads a relation of a relation | Wrong shape or extra round trips | Type, Runtime | `with` takes one level; nested keys are a compile error; `KRF4002` at runtime | v0.1 |
+| F11 | Loads a relation of a relation | Wrong shape or extra round trips | Type, Runtime | `with` takes up to two levels; a third level is a compile error; `KRF4002` at runtime | v0.1 |
 | F12 | Builds SQL by joining strings | Injection and broken quoting | Design, Runtime | One raw entry point, the `sql` tagged template, binds every value | v0.1 |
 | F13 | Forgets `await` on a query | Missing data or an unhandled rejection | Lint | `no-floating-promises` in the shipped ESLint preset | v0.1 |
 | F14 | Compares a `Date` column with an ISO string or a number | Rows missed, wrong sort order | Design | Column codecs convert once. Filter values for timestamp columns are `Date` | v0.1 |
@@ -77,6 +77,14 @@ There are 38 entries. Every entry marked `v0.1` has a test whose name carries th
 | F36 | Points at a missing database path or a broken env var | Cryptic driver error | Runtime, Config | `KRF5003`; `kerflet doctor` prints the resolved config | v0.1 |
 | F37 | Invents an API remembered from another ORM | Wasted edit loops | Docs, Type | Small documented surface; `docs/llms.txt` lists every call; TypeScript lists the real members | v0.1 |
 | F38 | Silences a type failure with `any` or `@ts-expect-error` | The guardrail is off | Lint | `no-explicit-any` and `ban-ts-comment` in the shipped ESLint preset | v0.1 |
+
+## PostgreSQL dialect
+
+| ID | What the agent does | What goes wrong | Gate | Enforced by | Version |
+| --- | --- | --- | --- | --- | --- |
+| F39 | Migrates tables whose foreign keys point at a table later in alphabetical order | PostgreSQL rejects the migration | Migrate | Emitter orders `CREATE TABLE` by foreign key dependencies; tested against a real database | v0.2 |
+| F40 | Sends `id: null` to a PostgreSQL identity column | Identity inserts NULL instead of generating an id | Runtime | Integer ids are omitted on insert so the identity default fills them | v0.2 |
+| F41 | Writes `?` placeholders in raw SQL for PostgreSQL | Syntax error or wrong bind order | Runtime | The `sql` template emits `$1..$n` for PostgreSQL and `?` for SQLite | v0.2 |
 
 ## Adding an entry
 

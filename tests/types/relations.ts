@@ -19,9 +19,19 @@ async function main(): Promise<void> {
 		void titles;
 	}
 
-	// F11 nested with is a compile error
+	// F11 nested with loads two levels and a third level is a compile error
+	const nested = await db.posts.findOne({
+		where: { title: "x" },
+		with: { author: { with: { posts: true } } },
+	});
+	if (nested !== null) {
+		type _nestedPosts = Expect<Equal<typeof nested.author.posts, InferSelect<typeof posts>[]>>;
+		const nestedPosts = nested.author.posts;
+		void nestedPosts;
+	}
+	// F11 third relation level is rejected
 	// @ts-expect-error
-	await db.posts.findMany({ with: { author: { with: { posts: true } } } });
+	await db.posts.findMany({ with: { author: { with: { posts: { with: { author: true } } } } } });
 
 	// F11 a relation value is true, not an object
 	// @ts-expect-error

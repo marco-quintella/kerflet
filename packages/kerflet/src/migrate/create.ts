@@ -1,5 +1,6 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { relative, resolve, sep } from "node:path";
+import type { Dialect } from "../driver.ts";
 import { fail, type KerfletError } from "../errors.ts";
 import { loadSchemaModule } from "../schema/load.ts";
 import { diffModels } from "./diff.ts";
@@ -11,6 +12,8 @@ export interface CreateMigrationOptions {
 	readonly schemaPath: string;
 	readonly migrationsDir: string;
 	readonly name: string;
+	readonly dialect?: Dialect;
+	readonly database?: string;
 }
 
 export interface CreateInfo {
@@ -42,7 +45,10 @@ export async function createMigration(options: CreateMigrationOptions): Promise<
 	if (loaded.findings.length > 0) {
 		return { findings: loaded.findings, info: { file: "", operations: 0 } };
 	}
-	const replay = replayIntoMemory(loaded.files);
+	const replay = await replayIntoMemory(loaded.files, {
+		dialect: options.dialect,
+		...(options.database !== undefined ? { database: options.database } : {}),
+	});
 	if (replay.finding !== null || replay.model === null) {
 		return {
 			findings: replay.finding !== null ? [replay.finding] : [],
@@ -102,7 +108,7 @@ export async function createMigration(options: CreateMigrationOptions): Promise<
 	}
 	try {
 		mkdirSync(migrationsRoot, { recursive: true });
-		writeFileSync(fullPath, emitMigrationSql(diff, target), "utf8");
+		writeFileSync(fullPath, emitMigrationSql(diff, target, options.dialect), "utf8");
 	} catch (error) {
 		return {
 			findings: [

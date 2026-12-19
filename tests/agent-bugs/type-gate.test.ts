@@ -48,7 +48,7 @@ describe("type gate", () => {
 		expect(tagOk("F10")).toBe(true);
 	});
 
-	it("F11 nested with is a compile error", () => {
+	it("F11 third-level nested with is a compile error", () => {
 		expect(tagOk("F11")).toBe(true);
 	});
 

@@ -150,14 +150,23 @@ describe("client runtime", () => {
 		});
 	});
 
-	it("rejects nested with and unknown relations at runtime", async () => {
+	it("loads nested with to two levels and rejects a third level", async () => {
 		await withClient(async ({ db }) => {
 			const { adaId } = await seed(db);
+			const rows = await db.posts.findMany({
+				where: { authorId: adaId },
+				orderBy: [{ title: "asc" }],
+				with: { author: { with: { posts: true } } },
+			});
+			expect(rows[0]?.author?.posts).toHaveLength(2);
 			const error = await rejectsWithCode(
-				db.posts.findMany({ where: { authorId: adaId }, with: { author: { with: { posts: true } } } as never }),
+				db.posts.findMany({
+					where: { authorId: adaId },
+					with: { author: { with: { posts: { with: { author: true } } } } } as never,
+				}),
 				"KRF4002",
 			);
-			expect(error.detail.join(" ")).toContain("one relation level");
+			expect(error.detail.join(" ")).toContain("up to 2 relation levels");
 			await rejectsWithCode(
 				db.posts.findMany({ with: { editor: true } as never }),
 				"KRF4005",

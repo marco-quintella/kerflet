@@ -50,7 +50,7 @@ CLI `--json` output and runtime errors share one shape.
 | <a id="krf3006"></a>KRF3006 | database differs from schema | The schema replayed from migrations, or read from the live database, differs from `schema.ts`. | `kerflet migrate create --name <slug>` |
 | <a id="krf3007"></a>KRF3007 | no schema change | `migrate create` found nothing to change. | Edit the schema first. |
 | <a id="krf3008"></a>KRF3008 | migration precondition failed | A NOT NULL column without a default would be added to a table with rows. | Add `.default()`, use `.nullable()`, or backfill in a second migration. |
-| <a id="krf3009"></a>KRF3009 | migration failed | SQLite rejected a migration file during apply or replay. Nothing was applied. | Fix the SQL in the named file. |
+| <a id="krf3009"></a>KRF3009 | migration failed | The database rejected a migration file during apply or replay. Nothing was applied. | Fix the SQL in the named file. |
 | <a id="krf3010"></a>KRF3010 | migration file could not be written | Creating a migration file failed at the filesystem, so nothing was written. | Check write permissions and the migrations directory path. |
 
 `KRF3006` carries `detail` lines in a fixed format so an agent can parse them:
@@ -68,14 +68,14 @@ type change     posts.views       integer -> text
 | Code | Message | Meaning | Fix |
 | --- | --- | --- | --- |
 | <a id="krf4001"></a>KRF4001 | empty where clause | `update` and `delete` need at least one condition. | Add a condition: `where: { id }`. |
-| <a id="krf4002"></a>KRF4002 | nested with is not supported | v0.1 loads one relation level per query. | Load the second level with its own query. |
+| <a id="krf4002"></a>KRF4002 | relation nesting is too deep | `with` loads up to two relation levels per query. | Load the third level with its own query. |
 | <a id="krf4003"></a>KRF4003 | nested transaction | A transaction callback started another transaction. | Keep one `transaction()` call and pass `tx` down. |
 | <a id="krf4004"></a>KRF4004 | row failed schema parse | A stored value does not match the declared column. | Fix the data or the schema. `detail` names the table, column, row id, and value. |
 | <a id="krf4005"></a>KRF4005 | value failed validation | A write value does not match the column kind. | Pass a value of the column kind. `detail` names the column, expected type, and received value. |
 | <a id="krf4006"></a>KRF4006 | empty update data | `update` needs at least one column to set. | Pass at least one column in `data`. |
-| <a id="krf4007"></a>KRF4007 | constraint failed | SQLite rejected a write: unique, foreign key, or NOT NULL constraint. | Read the constraint named in `detail`. |
+| <a id="krf4007"></a>KRF4007 | constraint failed | The database rejected a write: unique, foreign key, or NOT NULL constraint. | Read the constraint named in `detail`. |
 | <a id="krf4008"></a>KRF4008 | client used inside a transaction | `db` was called from inside a `transaction()` callback. | Call the query on `tx` instead of `db`. |
-| <a id="krf4009"></a>KRF4009 | query failed | SQLite rejected a statement that is not a constraint failure. | Check the SQL statement and its parameters. |
+| <a id="krf4009"></a>KRF4009 | query failed | The database rejected a statement that is not a constraint failure. | Check the SQL statement and its parameters. |
 
 ## Config: KRF5xxx
 
@@ -83,7 +83,7 @@ type change     posts.views       integer -> text
 | --- | --- | --- | --- |
 | <a id="krf5001"></a>KRF5001 | config file not found | No `kerflet.config.ts` at the project root or at `--config`. | Create `kerflet.config.ts` or pass `--config <path>`. |
 | <a id="krf5002"></a>KRF5002 | config is invalid | A required field is missing, has the wrong type, or a path escapes the project root. | Fix the field named in detail; keep `--config` and config paths inside the directory you run Kerflet from. |
-| <a id="krf5003"></a>KRF5003 | database not reachable | The database file cannot be opened or created. | Check the `database` path and its directory permissions. |
+| <a id="krf5003"></a>KRF5003 | database not reachable | The database file or PostgreSQL connection cannot be opened. | Check the `database` path, connection string, and permissions. |
 | <a id="krf5004"></a>KRF5004 | schema module failed to load | Importing the schema file threw. | Fix the error named in `detail`. |
 | <a id="krf5005"></a>KRF5005 | unsupported Node.js version | Kerflet requires Node 22.18 or newer on the 22 line, or Node 24 or newer. | Use Node 22.18+ on the 22 line, or Node 24+, and rerun. |
 

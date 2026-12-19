@@ -145,57 +145,105 @@ type FkColumnsOf<C> = {
 		: never;
 }[keyof C];
 
-type DistributeForward<U, TBL> = U extends {
+type DistributeForwardRelation<U, TBL> = U extends {
 	name: infer NM extends string;
 	target: infer TG extends string;
 	nullable: infer Nul;
 }
 	? {
 			[K in NM]: TBL[TG & keyof TBL] extends AnyTableDefinition
-				? Nul extends true
-					? InferSelect<TBL[TG & keyof TBL]> | null
-					: InferSelect<TBL[TG & keyof TBL]>
+				? { target: TBL[TG & keyof TBL]; nullable: Nul extends true ? true : false; many: false }
 				: never;
 		}
 	: never;
 
-export type ForwardMap<TD, TBL> = [FkColumnsOf<ColumnsOf<TD>>] extends [never]
+export type ForwardRelations<TD, TBL> = [FkColumnsOf<ColumnsOf<TD>>] extends [never]
 	? {}
-	: Simplify<UnionToIntersection<DistributeForward<FkColumnsOf<ColumnsOf<TD>>, TBL>>>;
+	: Simplify<UnionToIntersection<DistributeForwardRelation<FkColumnsOf<ColumnsOf<TD>>, TBL>>>;
 
-type InverseForOne<SelfName extends string, OtherName extends string, OtherTD> = {
+type InverseForOneRelation<SelfName extends string, OtherName extends string, OtherTD> = {
 	[K in keyof ColumnsOf<OtherTD>]: ColumnsOf<OtherTD>[K] extends {
 		readonly __fkTable: infer T;
 		readonly __fkInverse: infer Inv;
 	}
 		? T extends SelfName
 			? Inv extends string
-				? { [P in Inv]: InferSelect<OtherTD>[] }
-				: { [P in OtherName]: InferSelect<OtherTD>[] }
+				? { [P in Inv]: { target: OtherTD; nullable: false; many: true } }
+				: { [P in OtherName]: { target: OtherTD; nullable: false; many: true } }
 			: never
 		: never;
 }[keyof ColumnsOf<OtherTD>];
 
-type InverseUnion<TD, TBL> = {
+type InverseRelationsUnion<TD, TBL> = {
 	[Other in keyof TBL]: Other extends string
-		? InverseForOne<TableName<TD>, Other, TBL[Other]>
+		? InverseForOneRelation<TableName<TD>, Other, TBL[Other]>
 		: never;
 }[keyof TBL];
 
-export type InverseMap<TD, TBL> = [InverseUnion<TD, TBL>] extends [never]
+export type InverseRelations<TD, TBL> = [InverseRelationsUnion<TD, TBL>] extends [never]
 	? {}
-	: Simplify<UnionToIntersection<InverseUnion<TD, TBL>>>;
+	: Simplify<UnionToIntersection<InverseRelationsUnion<TD, TBL>>>;
 
-export type WithMap<TD, TBL> = Simplify<ForwardMap<TD, TBL> & InverseMap<TD, TBL>>;
+export type RelationInfo<TD, TBL> = Simplify<ForwardRelations<TD, TBL> & InverseRelations<TD, TBL>>;
 
-export type WithParam<TD, TBL> = { [K in keyof WithMap<TD, TBL>]?: true };
+type RelationResult<T> = T extends {
+	readonly target: infer Target extends AnyTableDefinition;
+	readonly nullable: infer Nullable;
+	readonly many: infer Many;
+}
+	? Many extends true
+		? InferSelect<Target>[]
+		: Nullable extends true
+			? InferSelect<Target> | null
+			: InferSelect<Target>
+	: never;
 
-export type WithArg<TD, TBL, W> = W & Record<Exclude<keyof W, keyof WithMap<TD, TBL>>, never>;
+type NestedRelationResult<T, N, TBL> = T extends {
+	readonly target: infer Target extends AnyTableDefinition;
+	readonly nullable: infer Nullable;
+	readonly many: infer Many;
+}
+	? Many extends true
+		? WithResult<Target, TBL, N>[]
+		: Nullable extends true
+			? WithResult<Target, TBL, N> | null
+			: WithResult<Target, TBL, N>
+	: never;
+
+type SelectedRelationValue<T, V, TBL> = V extends true
+	? RelationResult<T>
+	: V extends { readonly with: infer N }
+		? NestedRelationResult<T, N, TBL>
+		: never;
+
+type RelationChoice<T, TBL, Depth extends 1 | 2> = T extends {
+	readonly target: infer Target extends AnyTableDefinition;
+}
+	? Depth extends 1
+		? true | { readonly with: WithParam<Target, TBL, 2> }
+		: true
+	: never;
+
+export type ForwardMap<TD, TBL> = {
+	[K in keyof ForwardRelations<TD, TBL>]: RelationResult<ForwardRelations<TD, TBL>[K]>;
+};
+
+export type InverseMap<TD, TBL> = {
+	[K in keyof InverseRelations<TD, TBL>]: RelationResult<InverseRelations<TD, TBL>[K]>;
+};
+
+export type WithMap<TD, TBL> = {
+	[K in keyof RelationInfo<TD, TBL>]: RelationResult<RelationInfo<TD, TBL>[K]>;
+};
+
+export type WithParam<TD, TBL, Depth extends 1 | 2 = 1> = {
+	[K in keyof RelationInfo<TD, TBL>]?: RelationChoice<RelationInfo<TD, TBL>[K], TBL, Depth>;
+};
+
+export type WithArg<TD, TBL, W> = W & Record<Exclude<keyof W, keyof RelationInfo<TD, TBL>>, never>;
 
 export type WithResult<TD, TBL, W> = InferSelect<TD> & {
-	[K in keyof W as W[K] extends true
-		? K extends keyof WithMap<TD, TBL>
-			? K
-			: never
-		: never]: K extends keyof WithMap<TD, TBL> ? WithMap<TD, TBL>[K] : never;
+	[K in keyof W as K extends keyof RelationInfo<TD, TBL> ? K : never]: K extends keyof RelationInfo<TD, TBL>
+		? SelectedRelationValue<RelationInfo<TD, TBL>[K], W[K], TBL>
+		: never;
 };

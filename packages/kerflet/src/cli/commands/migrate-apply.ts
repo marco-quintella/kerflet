@@ -17,9 +17,10 @@ export async function execute(configFlag: string | undefined): Promise<CommandOu
 			okLine: "",
 		};
 	}
-	const result = applyMigrations({
+	const result = await applyMigrations({
 		database: cfg.resolved.databasePath,
 		migrations: cfg.resolved.migrationsDir,
+		dialect: cfg.resolved.dialect,
 	});
 	const ok = result.findings.length === 0;
 	return {

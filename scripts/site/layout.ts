@@ -104,7 +104,7 @@ export function renderTopbar(active: string, root: string, withDocsNav: boolean)
       <a class="brand" href="${homeHref(root)}" aria-label="Kerflet home">
         <img class="lockup logo-light" src="${assetHref("logo/lockup-light.svg", root)}" alt="Kerflet" width="120" height="32">
         <img class="lockup logo-dark" src="${assetHref("logo/lockup-dark.svg", root)}" alt="Kerflet" width="120" height="32">
-        <span class="ver">v0.1.0</span>
+        <span class="ver">v0.2.0</span>
       </a>
       <nav class="topnav" aria-label="Primary">
         <a href="${docHref("quickstart", root)}"${docsCurrent}>Docs</a>
@@ -159,7 +159,7 @@ export function renderSidebar(active: string, root: string): string {
 		groups += "      </div>\n      ";
 	}
 	return `<aside class="docs-sidebar" id="docs-sidebar" aria-label="Documentation navigation">
-      ${groups}<p class="side-foot"><b>v0.1.0</b> · Cut to fit.<br>MIT licensed</p>
+      ${groups}<p class="side-foot"><b>v0.2.0</b> · Cut to fit.<br>MIT licensed</p>
     </aside>`;
 }
 

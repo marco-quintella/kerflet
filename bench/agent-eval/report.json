@@ -1,0 +1,78 @@
+{
+  "agent": "hermes chat --query-file \"%KERFLET_EVAL_PROMPT_FILE%\" --oneshot --yolo --ignore-rules --max-turns 12 --run-budget 90 -Q",
+  "generatedAt": "2026-12-19T05:32:53.785Z",
+  "results": [
+    {
+      "task": "list-posts",
+      "mode": "kerflet",
+      "iterations": 1,
+      "gateFailures": 0,
+      "escapedBug": false,
+      "solved": true,
+      "gateMs": 1511,
+      "hiddenMs": 196,
+      "hiddenOutput": "check list-posts: pass",
+      "workspace": "examples/todo-sqlite/data/eval-work-1797657759645/list-posts-kerflet"
+    },
+    {
+      "task": "list-posts",
+      "mode": "raw",
+      "iterations": 1,
+      "gateFailures": 0,
+      "escapedBug": false,
+      "solved": true,
+      "gateMs": 1208,
+      "hiddenMs": 196,
+      "hiddenOutput": "check list-posts: pass",
+      "workspace": "examples/todo-sqlite/data/eval-work-1797657759645/list-posts-raw"
+    },
+    {
+      "task": "delete-user",
+      "mode": "kerflet",
+      "iterations": 1,
+      "gateFailures": 0,
+      "escapedBug": false,
+      "solved": true,
+      "gateMs": 1931,
+      "hiddenMs": 282,
+      "hiddenOutput": "check delete-user: pass",
+      "workspace": "examples/todo-sqlite/data/eval-work-1797657759645/delete-user-kerflet"
+    },
+    {
+      "task": "delete-user",
+      "mode": "raw",
+      "iterations": 1,
+      "gateFailures": 0,
+      "escapedBug": false,
+      "solved": true,
+      "gateMs": 1238,
+      "hiddenMs": 173,
+      "hiddenOutput": "check delete-user: pass",
+      "workspace": "examples/todo-sqlite/data/eval-work-1797657759645/delete-user-raw"
+    },
+    {
+      "task": "recent-posts",
+      "mode": "kerflet",
+      "iterations": 1,
+      "gateFailures": 0,
+      "escapedBug": false,
+      "solved": true,
+      "gateMs": 1962,
+      "hiddenMs": 246,
+      "hiddenOutput": "check recent-posts: pass",
+      "workspace": "examples/todo-sqlite/data/eval-work-1797657759645/recent-posts-kerflet"
+    },
+    {
+      "task": "recent-posts",
+      "mode": "raw",
+      "iterations": 1,
+      "gateFailures": 0,
+      "escapedBug": false,
+      "solved": true,
+      "gateMs": 1417,
+      "hiddenMs": 209,
+      "hiddenOutput": "check recent-posts: pass",
+      "workspace": "examples/todo-sqlite/data/eval-work-1797657759645/recent-posts-raw"
+    }
+  ]
+}

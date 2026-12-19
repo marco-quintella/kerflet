@@ -17,6 +17,7 @@ export async function execute(configFlag: string | undefined, offline: boolean):
 		databasePath: cfg.resolved.databasePath,
 		migrationsDir: cfg.resolved.migrationsDir,
 		offline,
+		dialect: cfg.resolved.dialect,
 	});
 	return {
 		envelope: { ok: result.ok, command, findings: result.findings, info: toInfo(result.info) },

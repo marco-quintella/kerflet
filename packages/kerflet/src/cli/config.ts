@@ -1,6 +1,7 @@
 import { existsSync, realpathSync } from "node:fs";
 import { basename, dirname, isAbsolute, relative, resolve, sep } from "node:path";
 import { pathToFileURL } from "node:url";
+import type { Dialect } from "../driver.ts";
 import { fail, isKerfletError, type KerfletError } from "../errors.ts";
 import { nextImportStamp } from "../schema/import-stamp.ts";
 
@@ -9,6 +10,7 @@ export interface ResolvedConfig {
 	readonly schemaPath: string;
 	readonly databasePath: string;
 	readonly migrationsDir: string;
+	readonly dialect: Dialect;
 }
 
 export interface ConfigLoadResult {
@@ -16,7 +18,7 @@ export interface ConfigLoadResult {
 	readonly findings: KerfletError[];
 }
 
-const KNOWN_FIELDS = ["schema", "database", "migrations"] as const;
+const KNOWN_FIELDS = ["schema", "database", "migrations", "dialect"] as const;
 
 function canonicalPath(target: string): string {
 	const missing: string[] = [];
@@ -41,6 +43,10 @@ function escapesRoot(label: string, raw: string, root: string): KerfletError {
 		detail: [`${label} must stay inside the project root`, `root ${root}`, `received ${raw}`],
 		hint: "Keep --config and the schema, database, and migrations fields inside the directory you run kerflet from.",
 	});
+}
+
+function isPostgresUrl(value: string): boolean {
+	return value.startsWith("postgres://") || value.startsWith("postgresql://");
 }
 
 export async function loadConfig(configFlag?: string): Promise<ConfigLoadResult> {
@@ -85,8 +91,8 @@ export async function loadConfig(configFlag?: string): Promise<ConfigLoadResult>
 			};
 		}
 	}
-	const fields: Partial<Record<(typeof KNOWN_FIELDS)[number], string>> = {};
-	for (const key of KNOWN_FIELDS) {
+	const fields: Partial<Record<Exclude<(typeof KNOWN_FIELDS)[number], "dialect">, string>> = {};
+	for (const key of ["schema", "database", "migrations"] as const) {
 		const value = (raw as Record<string, unknown>)[key];
 		if (value === undefined) continue;
 		if (typeof value !== "string" || value.trim() === "") {
@@ -100,18 +106,61 @@ export async function loadConfig(configFlag?: string): Promise<ConfigLoadResult>
 		}
 		fields[key] = value;
 	}
+	const rawDialect = (raw as Record<string, unknown>).dialect;
+	if (rawDialect !== undefined && rawDialect !== "sqlite" && rawDialect !== "postgres") {
+		return {
+			findings: [
+				fail("KRF5002", {
+					detail: ["field dialect must be sqlite or postgres", `received ${JSON.stringify(rawDialect)}`],
+				}),
+			],
+		};
+	}
+	const dialect: Dialect = rawDialect === "postgres" ? "postgres" : "sqlite";
 	const dir = dirname(configPath);
 	const schemaPath = resolve(dir, fields.schema ?? "./src/db/schema.ts");
-	const databaseRaw = fields.database ?? "./data/app.db";
-	const databasePath = databaseRaw === ":memory:" ? ":memory:" : resolve(dir, databaseRaw);
+	const defaultDatabase = dialect === "postgres" ? "" : "./data/app.db";
+	const databaseRaw = fields.database ?? defaultDatabase;
+	if (dialect === "postgres" && databaseRaw === "") {
+		return {
+			findings: [
+				fail("KRF5002", {
+					detail: ["field database must be a postgres:// or postgresql:// URL when dialect is postgres"],
+				}),
+			],
+		};
+	}
+	if (dialect === "postgres" && !isPostgresUrl(databaseRaw)) {
+		return {
+			findings: [
+				fail("KRF5002", {
+					detail: ["field database must be a postgres:// or postgresql:// URL", `received ${databaseRaw}`],
+				}),
+			],
+		};
+	}
+	const databasePath =
+		dialect === "postgres"
+			? databaseRaw
+			: databaseRaw === ":memory:"
+				? ":memory:"
+				: resolve(dir, databaseRaw);
 	const migrationsDir = resolve(dir, fields.migrations ?? "./migrations");
-	for (const [label, candidate, rawValue] of [
+	const rawValues: [string, string, string | undefined][] = [
 		["schema", schemaPath, fields.schema ?? "./src/db/schema.ts"],
-		["database", databasePath, databaseRaw],
+		["database", databasePath, fields.database],
 		["migrations", migrationsDir, fields.migrations ?? "./migrations"],
-	] as const) {
-		if (candidate !== ":memory:" && !isInside(root, canonicalPath(candidate))) {
-			return { findings: [escapesRoot(`field ${label}`, rawValue, root)] };
+	];
+	for (const [label, candidate, rawValue] of rawValues) {
+		if (dialect === "sqlite" && label === "database") {
+			if (candidate !== ":memory:" && !isInside(root, canonicalPath(candidate))) {
+				return { findings: [escapesRoot(`field ${label}`, rawValue ?? "", root)] };
+			}
+			continue;
+		}
+		if (label === "database") continue;
+		if (!isInside(root, canonicalPath(candidate))) {
+			return { findings: [escapesRoot(`field ${label}`, rawValue ?? "", root)] };
 		}
 	}
 	return {
@@ -120,6 +169,7 @@ export async function loadConfig(configFlag?: string): Promise<ConfigLoadResult>
 			schemaPath,
 			databasePath,
 			migrationsDir,
+			dialect,
 		},
 		findings: [],
 	};

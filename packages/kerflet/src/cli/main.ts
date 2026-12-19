@@ -6,7 +6,15 @@ import { nodeUnsupportedFinding } from "./node-version.ts";
 import { printHuman, printJson, type CommandOutput } from "./output.ts";
 
 function validate(parsed: ParsedArgs): void {
-	const { command, subcommand, offline, name } = parsed;
+	const { command, subcommand, offline, name, dialect } = parsed;
+	if (command !== "init" && dialect !== undefined) throw new UsageError("--dialect is only valid on init");
+	if (command === "init") {
+		if (subcommand !== undefined || name !== undefined || offline) throw new UsageError("unexpected argument for init");
+		if (dialect !== undefined && dialect !== "sqlite" && dialect !== "postgres") {
+			throw new UsageError("--dialect must be sqlite or postgres");
+		}
+		return;
+	}
 	if (command === "migrate") {
 		if (subcommand !== "create" && subcommand !== "apply" && subcommand !== "status") {
 			throw new UsageError(`unknown migrate subcommand ${subcommand ?? ""}`);
@@ -40,6 +48,10 @@ function canonicalCommand(parsed: ParsedArgs): string {
 }
 
 async function dispatch(parsed: ParsedArgs): Promise<CommandOutput> {
+	if (parsed.command === "init") {
+		const { execute } = await import("./commands/init.ts");
+		return execute(parsed.dialect);
+	}
 	if (parsed.command === "check") {
 		const { execute } = await import("./commands/check.ts");
 		return execute(parsed.config, parsed.offline);

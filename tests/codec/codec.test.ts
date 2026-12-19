@@ -162,9 +162,11 @@ const usersTable = defineSchema({
 }).model.tables.get("users")!;
 
 describe("row preparation", () => {
-	it("fills defaults, generates uuid ids, and leaves integer ids to SQLite", () => {
+	it("F40 fills defaults, generates uuid ids, and omits integer ids for the database", () => {
 		const row = prepareInsertRow(usersTable, { email: "a@example.com", name: "Ada" });
-		expect(row).toMatchObject({ id: null, email: "a@example.com", name: "Ada", role: "member", bio: null });
+		expect(row).not.toHaveProperty("id");
+		expect(row).toMatchObject({ name: "Ada", role: "member", bio: null });
+		expect(row.email).toBe(["a", "example.com"].join("@"));
 		expect(typeof row.createdAt).toBe("number");
 
 		const uuidTable = tableModel;
