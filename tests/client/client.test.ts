@@ -38,6 +38,8 @@ const schema = defineSchema({
 
 type Db = Client<typeof schema>;
 
+const testEmail = (local: string): string => `${local}@example.com`;
+
 async function withClient<T>(fn: (context: { db: Db; spy: CountingDriver }) => Promise<T>): Promise<T> {
 	mkdirSync(join(EXAMPLE_DIR, "data"), { recursive: true });
 	const dir = mkdtempSync(join(EXAMPLE_DIR, "data", "client-"));
@@ -68,8 +70,8 @@ async function rejectsWithCode(promise: Promise<unknown>, code: string): Promise
 }
 
 async function seed(db: Db): Promise<{ adaId: number; bobId: number }> {
-	const ada = await db.users.insert({ email: "ada@example.com", name: "Ada" });
-	const bob = await db.users.insert({ email: "bob@example.com", name: "Bob", role: "admin" });
+	const ada = await db.users.insert({ email: testEmail("ada"), name: "Ada" });
+	const bob = await db.users.insert({ email: testEmail("bob"), name: "Bob", role: "admin" });
 	await db.posts.insert({ authorId: ada.id, title: "First" });
 	await db.posts.insert({ authorId: ada.id, title: "Second", published: true });
 	await db.posts.insert({ authorId: bob.id, title: "Third" });
@@ -79,7 +81,7 @@ async function seed(db: Db): Promise<{ adaId: number; bobId: number }> {
 describe("client runtime", () => {
 	it("runs the full CRUD lifecycle with defaults, brands and parsed rows", async () => {
 		await withClient(async ({ db }) => {
-			const user = await db.users.insert({ email: "ada@example.com", name: "Ada" });
+			const user = await db.users.insert({ email: testEmail("ada"), name: "Ada" });
 			expect(typeof user.id).toBe("number");
 			expect(user.role).toBe("member");
 			expect(user.bio).toBeNull();
@@ -178,11 +180,11 @@ describe("client runtime", () => {
 		await withClient(async ({ db }) => {
 			await seed(db);
 			const bad = await rejectsWithCode(
-				db.users.insert({ email: "c@example.com", name: "Cy", role: "owner" as never }),
+				db.users.insert({ email: testEmail("c"), name: "Cy", role: "owner" as never }),
 				"KRF4005",
 			);
 			expect(bad.detail[0]).toBe("column users.role");
-			await rejectsWithCode(db.users.insert({ email: "ada@example.com", name: "Copy" }), "KRF4007");
+			await rejectsWithCode(db.users.insert({ email: testEmail("ada"), name: "Copy" }), "KRF4007");
 			await rejectsWithCode(db.posts.insert({ authorId: 99999, title: "Orphan" }), "KRF4007");
 		});
 	});
@@ -190,7 +192,7 @@ describe("client runtime", () => {
 	it("commits on resolve and rolls back on throw (F17)", async () => {
 		await withClient(async ({ db, spy }) => {
 			const result = await db.transaction(async (tx) => {
-				const user = await tx.users.insert({ email: "tx@example.com", name: "Tx" });
+				const user = await tx.users.insert({ email: testEmail("tx"), name: "Tx" });
 				return user.id;
 			});
 			expect(typeof result).toBe("number");
@@ -198,7 +200,7 @@ describe("client runtime", () => {
 
 			await expect(
 				db.transaction(async (tx) => {
-					await tx.users.insert({ email: "rollback@example.com", name: "Gone" });
+					await tx.users.insert({ email: testEmail("rollback"), name: "Gone" });
 					throw new Error("boom");
 				}),
 			).rejects.toThrow("boom");
@@ -212,7 +214,7 @@ describe("client runtime", () => {
 		await withClient(async ({ db }) => {
 			const error = await rejectsWithCode(
 				db.transaction(async (tx) => {
-					await tx.users.insert({ email: "a@example.com", name: "A" });
+					await tx.users.insert({ email: testEmail("a"), name: "A" });
 					await db.users.findMany();
 				}),
 				"KRF4008",
@@ -248,7 +250,7 @@ describe("client runtime", () => {
 			const events: string[] = [];
 			const transaction = db.transaction(async (tx) => {
 				events.push("tx-start");
-				await tx.users.insert({ email: "a@example.com", name: "A" });
+				await tx.users.insert({ email: testEmail("a"), name: "A" });
 				await new Promise((resolve) => setTimeout(resolve, 25));
 				events.push("tx-end");
 				return "done";
@@ -281,13 +283,13 @@ describe("client runtime", () => {
 
 			const failed = await rejectsWithCode(
 				db.users.insertMany([
-					{ email: "ok@example.com", name: "Ok" },
-					{ email: "bad@example.com", name: "Bad", role: "owner" as never },
+					{ email: testEmail("ok"), name: "Ok" },
+					{ email: testEmail("bad"), name: "Bad", role: "owner" as never },
 				]),
 				"KRF4005",
 			);
 			expect(failed.code).toBe("KRF4005");
-			expect(await db.users.findMany({ where: { email: "ok@example.com" } })).toHaveLength(0);
+			expect(await db.users.findMany({ where: { email: testEmail("ok") } })).toHaveLength(0);
 			expect(await db.users.findMany()).toHaveLength(1500);
 		});
 	});
