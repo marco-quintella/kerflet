@@ -1,11 +1,13 @@
 import { encodeValue } from "../codec/codecs.ts";
 import { parseRow, prepareInsertRow, prepareUpdateData } from "../codec/row.ts";
+import { beginSql, type Dialect, type Driver } from "../driver.ts";
 import { fail } from "../errors.ts";
-import { buildCondition, buildOrderBy, compileSqlite, validatePaging } from "../query/compile.ts";
+import { openPostgresDriver } from "../postgres/driver.ts";
+import { buildCondition, buildOrderBy, compilePlan, validatePaging } from "../query/compile.ts";
 import type { Condition, InsertManyPlan, SelectPlan } from "../query/plan.ts";
 import type { Schema } from "../schema/define.ts";
 import type { ForeignKeyModel, SchemaModel, TableModel } from "../schema/model.ts";
-import { openSqliteDriver, type Driver } from "../sqlite/driver.ts";
+import { openSqliteDriver } from "../sqlite/driver.ts";
 import { OpQueue } from "./queue.ts";
 import { makeRawSql, type RawExecutor } from "./raw.ts";
 import { txStorage } from "./tx.ts";
@@ -14,6 +16,7 @@ import type { Client, QueryClient, RawQuery } from "./types.ts";
 export interface ClientOptions<S extends Schema<any> = Schema<any>> {
 	readonly schema: S;
 	readonly database: string;
+	readonly dialect?: Dialect;
 }
 
 interface OpMode {
@@ -24,17 +27,19 @@ interface OpMode {
 interface Runtime {
 	readonly model: SchemaModel;
 	readonly driver: Driver;
+	readonly dialect: Dialect;
 	readonly queue: OpQueue;
 	readonly owner: object;
 	closed: boolean;
 }
 
-type Run = <T>(mode: OpMode, fn: () => T) => Promise<T>;
+type Run = <T>(mode: OpMode, fn: () => T | Promise<T>) => Promise<T>;
 
 const MAX_INSERT_PARAMS = 900;
+const MAX_RELATION_DEPTH = 2;
 
 function makeRun(runtime: Runtime): Run {
-	return <T>(mode: OpMode, fn: () => T): Promise<T> => {
+	return <T>(mode: OpMode, fn: () => T | Promise<T>): Promise<T> => {
 		if (runtime.closed) {
 			return Promise.reject(fail("KRF4009", { detail: ["database is closed"] }));
 		}
@@ -58,14 +63,14 @@ function makeRun(runtime: Runtime): Run {
 }
 
 async function withTransaction<T>(runtime: Runtime, fn: () => Promise<T> | T): Promise<T> {
-	runtime.driver.exec("BEGIN IMMEDIATE");
+	await runtime.driver.exec(beginSql(runtime.dialect));
 	try {
 		const result = await fn();
-		runtime.driver.exec("COMMIT");
+		await runtime.driver.exec("COMMIT");
 		return result;
 	} catch (error) {
 		try {
-			runtime.driver.exec("ROLLBACK");
+			await runtime.driver.exec("ROLLBACK");
 		} catch {
 			// The original error is the useful one.
 		}
@@ -81,15 +86,34 @@ function tableOf(model: SchemaModel, name: string): TableModel {
 	return table;
 }
 
-function relationValueIsInvalid(value: unknown, tableName: string, relName: string): never {
-	if (typeof value === "object" && value !== null) {
-		throw fail("KRF4002", {
-			detail: [`table ${tableName}`, `relation ${relName}`, "v0.1 loads one relation level per query"],
-		});
+function nestedWithSpec(
+	value: unknown,
+	tableName: string,
+	relName: string,
+	depth: number,
+): Record<string, unknown> | undefined {
+	if (typeof value === "object" && value !== null && !Array.isArray(value)) {
+		if (depth >= MAX_RELATION_DEPTH) {
+			throw fail("KRF4002", {
+				detail: [`table ${tableName}`, `relation ${relName}`, `v0.2 loads up to ${MAX_RELATION_DEPTH} relation levels per query`],
+			});
+		}
+		const record = value as Record<string, unknown>;
+		const keys = Object.keys(record);
+		if (
+			keys.length !== 1 ||
+			keys[0] !== "with" ||
+			typeof record.with !== "object" ||
+			record.with === null ||
+			Array.isArray(record.with)
+		) {
+			throw fail("KRF4005", {
+				detail: [`table ${tableName}`, `relation ${relName}`, "expected true or { with: { ... } }"],
+			});
+		}
+		return record.with as Record<string, unknown>;
 	}
-	throw fail("KRF4005", {
-		detail: [`table ${tableName}`, `relation ${relName}`, "expected true"],
-	});
+	return undefined;
 }
 
 function buildTableApi(
@@ -99,15 +123,22 @@ function buildTableApi(
 	run: Run,
 ): Record<string, unknown> {
 	const model = runtime.model;
+	const dialect = runtime.dialect;
+	const compile = (plan: SelectPlan | InsertManyPlan | Parameters<typeof compilePlan>[0]) =>
+		compilePlan(plan, model, dialect);
 
-	function selectRows(plan: SelectPlan): Record<string, unknown>[] {
-		const compiled = compileSqlite(plan, model);
-		return runtime.driver
-			.all(compiled.sql, compiled.params)
-			.map((raw) => parseRow(table, raw));
+	async function selectRows(plan: SelectPlan): Promise<Record<string, unknown>[]> {
+		const compiled = compile(plan);
+		const rows = await runtime.driver.all(compiled.sql, compiled.params);
+		return rows.map((raw) => parseRow(table, raw, dialect));
 	}
 
-	function attachForward(rows: Record<string, unknown>[], fk: ForeignKeyModel): void {
+	async function attachForward(
+		rows: Record<string, unknown>[],
+		fk: ForeignKeyModel,
+		nestedSpec: Record<string, unknown> | undefined,
+		depth: number,
+	): Promise<void> {
 		const target = tableOf(model, fk.table);
 		const fkColumn = table.columns.find((column) => column.name === fk.column);
 		if (fkColumn === undefined) return;
@@ -122,20 +153,19 @@ function buildTableApi(
 			for (const row of rows) row[fk.relation] = null;
 			return;
 		}
-		const encodedValues = values.map((value) => encodeValue(table, fkColumn, value));
-		const compiled = compileSqlite(
-			{
-				kind: "select",
-				table: target.name,
-				columns: target.columns.map((column) => column.name),
-				where: { op: "in", column: "id", values: encodedValues, negate: false },
-				orderBy: [{ column: "id", direction: "asc" }],
-			},
-			model,
-		);
-		const targets = runtime.driver
-			.all(compiled.sql, compiled.params)
-			.map((raw) => parseRow(target, raw));
+		const encodedValues = values.map((value) => encodeValue(table, fkColumn, value, dialect));
+		const compiled = compile({
+			kind: "select",
+			table: target.name,
+			columns: target.columns.map((column) => column.name),
+			where: { op: "in", column: "id", values: encodedValues, negate: false },
+			orderBy: [{ column: "id", direction: "asc" }],
+		});
+		const rawTargets = await runtime.driver.all(compiled.sql, compiled.params);
+		const targets = rawTargets.map((raw) => parseRow(target, raw, dialect));
+		if (nestedSpec !== undefined) {
+			await attachRelations(target, targets, nestedSpec, depth);
+		}
 		const byId = new Map<unknown, Record<string, unknown>>();
 		for (const child of targets) byId.set(child.id, child);
 		for (const row of rows) {
@@ -145,11 +175,13 @@ function buildTableApi(
 		}
 	}
 
-	function attachInverse(
+	async function attachInverse(
 		rows: Record<string, unknown>[],
 		other: TableModel,
 		fk: ForeignKeyModel,
-	): void {
+		nestedSpec: Record<string, unknown> | undefined,
+		depth: number,
+	): Promise<void> {
 		const fkColumn = other.columns.find((column) => column.name === fk.column);
 		if (fkColumn === undefined) return;
 		const parentIds = rows
@@ -159,26 +191,25 @@ function buildTableApi(
 			for (const row of rows) row[fk.inverse] = [];
 			return;
 		}
-		const encodedIds = parentIds.map((value) => encodeValue(other, fkColumn, value));
+		const encodedIds = parentIds.map((value) => encodeValue(other, fkColumn, value, dialect));
 		const condition: Condition = {
 			op: "in",
 			column: fk.column,
 			values: encodedIds,
 			negate: false,
 		};
-		const compiled = compileSqlite(
-			{
-				kind: "select",
-				table: other.name,
-				columns: other.columns.map((column) => column.name),
-				where: condition,
-				orderBy: [{ column: "id", direction: "asc" }],
-			},
-			model,
-		);
-		const children = runtime.driver
-			.all(compiled.sql, compiled.params)
-			.map((raw) => parseRow(other, raw));
+		const compiled = compile({
+			kind: "select",
+			table: other.name,
+			columns: other.columns.map((column) => column.name),
+			where: condition,
+			orderBy: [{ column: "id", direction: "asc" }],
+		});
+		const rawChildren = await runtime.driver.all(compiled.sql, compiled.params);
+		const children = rawChildren.map((raw) => parseRow(other, raw, dialect));
+		if (nestedSpec !== undefined) {
+			await attachRelations(other, children, nestedSpec, depth);
+		}
 		const groups = new Map<unknown, Record<string, unknown>[]>();
 		for (const child of children) {
 			const key = child[fk.column];
@@ -191,36 +222,43 @@ function buildTableApi(
 		}
 	}
 
-	function attachRelations(
+	async function attachRelations(
+		targetTable: TableModel,
 		rows: Record<string, unknown>[],
 		withSpec: unknown,
-	): void {
+		depth: number,
+	): Promise<void> {
 		if (withSpec === undefined) return;
 		if (typeof withSpec !== "object" || withSpec === null || Array.isArray(withSpec)) {
 			throw fail("KRF4005", {
-				detail: [`table ${table.name}`, "expected with to be an object", "received invalid with"],
+				detail: [`table ${targetTable.name}`, "expected with to be an object", "received invalid with"],
 			});
 		}
 		for (const [relName, value] of Object.entries(withSpec as Record<string, unknown>)) {
 			if (value === undefined || value === false) continue;
-			if (value !== true) relationValueIsInvalid(value, table.name, relName);
-			const forward = table.foreignKeys.find((candidate) => candidate.relation === relName);
+			const nestedSpec = nestedWithSpec(value, targetTable.name, relName, depth);
+			if (value !== true && nestedSpec === undefined) {
+				throw fail("KRF4005", {
+					detail: [`table ${targetTable.name}`, `relation ${relName}`, "expected true"],
+				});
+			}
+			const forward = targetTable.foreignKeys.find((candidate) => candidate.relation === relName);
 			if (forward !== undefined) {
-				attachForward(rows, forward);
+				await attachForward(rows, forward, nestedSpec, depth + 1);
 				continue;
 			}
 			const inverseMatch = [...model.tables.values()]
 				.flatMap((other) =>
 					other.foreignKeys
-						.filter((fk) => fk.table === table.name && fk.inverse === relName)
+						.filter((fk) => fk.table === targetTable.name && fk.inverse === relName)
 						.map((fk) => ({ other, fk })),
 				)[0];
 			if (inverseMatch === undefined) {
 				throw fail("KRF4005", {
-					detail: [`table ${table.name}`, `relation ${relName}`, "expected a relation name"],
+					detail: [`table ${targetTable.name}`, `relation ${relName}`, "expected a relation name"],
 				});
 			}
-			attachInverse(rows, inverseMatch.other, inverseMatch.fk);
+			await attachInverse(rows, inverseMatch.other, inverseMatch.fk, nestedSpec, depth + 1);
 		}
 	}
 
@@ -242,33 +280,31 @@ function buildTableApi(
 		};
 	}
 
-	function insertRows(rows: Record<string, unknown>[]): Record<string, unknown>[] {
+	async function insertRows(rows: Record<string, unknown>[]): Promise<Record<string, unknown>[]> {
 		if (rows.length === 0) return [];
 		const perChunk = Math.max(1, Math.floor(MAX_INSERT_PARAMS / table.columns.length));
 		const output: Record<string, unknown>[] = [];
 		for (let start = 0; start < rows.length; start += perChunk) {
 			const chunk = rows.slice(start, start + perChunk);
 			const plan: InsertManyPlan = { kind: "insertMany", table: table.name, rows: chunk };
-			const compiled = compileSqlite(plan, model);
-			const returned = runtime.driver
-				.all(compiled.sql, compiled.params)
-				.map((raw) => parseRow(table, raw));
-			output.push(...returned);
+			const compiled = compile(plan);
+			const returned = await runtime.driver.all(compiled.sql, compiled.params);
+			output.push(...returned.map((raw) => parseRow(table, raw, dialect)));
 		}
 		return output;
 	}
 
 	return {
 		async findMany(args: Record<string, unknown> = {}): Promise<unknown[]> {
-			return run(mode, () => {
+			return run(mode, async () => {
 				const plan = selectPlanArgs(args, true);
-				const rows = selectRows(plan);
-				attachRelations(rows, args.with);
+				const rows = await selectRows(plan);
+				await attachRelations(table, rows, args.with, 1);
 				return rows;
 			});
 		},
 		async findOne(args: Record<string, unknown>): Promise<unknown> {
-			return run(mode, () => {
+			return run(mode, async () => {
 				if (args === null || typeof args !== "object") {
 					throw fail("KRF4001", { detail: [`table ${table.name}`, "findOne needs a where object"] });
 				}
@@ -285,23 +321,24 @@ function buildTableApi(
 					orderBy,
 					limit: 1,
 				};
-				const rows = selectRows(plan);
-				attachRelations(rows, args.with);
+				const rows = await selectRows(plan);
+				await attachRelations(table, rows, args.with, 1);
 				return rows[0] ?? null;
 			});
 		},
 		async insert(values: Record<string, unknown>): Promise<unknown> {
-			return run(mode, () => {
+			return run(mode, async () => {
 				if (values === null || typeof values !== "object" || Array.isArray(values)) {
 					throw fail("KRF4005", { detail: [`table ${table.name}`, "expected an object of values", "received invalid values"] });
 				}
-				const prepared = prepareInsertRow(table, values);
-				const compiled = compileSqlite({ kind: "insert", table: table.name, values: prepared }, model);
-				const raw = runtime.driver.all(compiled.sql, compiled.params)[0];
+				const prepared = prepareInsertRow(table, values, dialect);
+				const compiled = compile({ kind: "insert", table: table.name, values: prepared });
+				const returned = await runtime.driver.all(compiled.sql, compiled.params);
+				const raw = returned[0];
 				if (raw === undefined) {
 					throw fail("KRF4009", { detail: [`table ${table.name}`, "insert returned no row"] });
 				}
-				return parseRow(table, raw);
+				return parseRow(table, raw, dialect);
 			});
 		},
 		async insertMany(values: unknown): Promise<unknown[]> {
@@ -310,7 +347,7 @@ function buildTableApi(
 					throw fail("KRF4005", { detail: [`table ${table.name}`, "expected an array of rows", "received invalid values"] });
 				}
 				const prepared = values.map((value) =>
-					prepareInsertRow(table, value as Record<string, unknown>),
+					prepareInsertRow(table, value as Record<string, unknown>, dialect),
 				);
 				if (prepared.length === 0) return [];
 				if (mode.direct) return insertRows(prepared);
@@ -318,31 +355,26 @@ function buildTableApi(
 			});
 		},
 		async update(args: Record<string, unknown>): Promise<unknown[]> {
-			return run(mode, () => {
+			return run(mode, async () => {
 				if (args === null || typeof args !== "object") {
 					throw fail("KRF4006", { detail: [`table ${table.name}`, "no columns to set"] });
 				}
-				const set = prepareUpdateData(table, (args.data ?? {}) as Record<string, unknown>);
+				const set = prepareUpdateData(table, (args.data ?? {}) as Record<string, unknown>, dialect);
 				const where = buildCondition(table, args.where);
-				const compiled = compileSqlite(
-					{ kind: "update", table: table.name, set, where },
-					model,
-				);
-				return runtime.driver
-					.all(compiled.sql, compiled.params)
-					.map((raw) => parseRow(table, raw));
+				const compiled = compile({ kind: "update", table: table.name, set, where });
+				const returned = await runtime.driver.all(compiled.sql, compiled.params);
+				return returned.map((raw) => parseRow(table, raw, dialect));
 			});
 		},
 		async delete(args: Record<string, unknown>): Promise<unknown[]> {
-			return run(mode, () => {
+			return run(mode, async () => {
 				if (args === null || typeof args !== "object") {
 					throw fail("KRF4001", { detail: [`table ${table.name}`, "delete needs a where object"] });
 				}
 				const where = buildCondition(table, args.where);
-				const compiled = compileSqlite({ kind: "delete", table: table.name, where }, model);
-				return runtime.driver
-					.all(compiled.sql, compiled.params)
-					.map((raw) => parseRow(table, raw));
+				const compiled = compile({ kind: "delete", table: table.name, where });
+				const returned = await runtime.driver.all(compiled.sql, compiled.params);
+				return returned.map((raw) => parseRow(table, raw, dialect));
 			});
 		},
 	};
@@ -354,13 +386,13 @@ function makeRaw(
 	run: Run,
 ): (strings: TemplateStringsArray, ...values: unknown[]) => RawQuery {
 	const exec: RawExecutor = (kind, sql, params) =>
-		run(mode, () => {
+		run(mode, async () => {
 			if (kind === "all") return runtime.driver.all(sql, params);
 			if (kind === "get") return runtime.driver.get(sql, params);
-			const result = runtime.driver.run(sql, params);
+			const result = await runtime.driver.run(sql, params);
 			return { changes: result.changes };
 		});
-	return makeRawSql(exec);
+	return makeRawSql(exec, runtime.dialect);
 }
 
 function makeQueryClient<S extends Schema<any>>(
@@ -382,12 +414,13 @@ export function createClientWithDriver<S extends Schema<any>>(
 ): Client<S> {
 	const model = options.schema?.model;
 	if (model === undefined || !(model.tables instanceof Map)) {
-		driver.close();
+		void Promise.resolve(driver.close()).catch(() => undefined);
 		throw fail("KRF5004", { detail: ["schema option must come from defineSchema(...)"] });
 	}
 	const runtime: Runtime = {
 		model,
 		driver,
+		dialect: driver.dialect,
 		queue: new OpQueue(),
 		owner: {},
 		closed: false,
@@ -422,7 +455,7 @@ export function createClientWithDriver<S extends Schema<any>>(
 		await runtime.queue.run(async () => {
 			if (runtime.closed) return;
 			runtime.closed = true;
-			runtime.driver.close();
+			await runtime.driver.close();
 		});
 	};
 
@@ -430,6 +463,7 @@ export function createClientWithDriver<S extends Schema<any>>(
 }
 
 export function createClient<S extends Schema<any>>(options: ClientOptions<S>): Client<S> {
-	const driver = openSqliteDriver(options.database);
+	const dialect = options.dialect ?? "sqlite";
+	const driver = dialect === "postgres" ? openPostgresDriver(options.database) : openSqliteDriver(options.database);
 	return createClientWithDriver(options, driver);
 }

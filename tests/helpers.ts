@@ -181,6 +181,7 @@ export function countingDriver(inner: Driver): CountingDriver {
 	const log: string[] = [];
 	const queries: string[] = [];
 	const driver: Driver = {
+		dialect: inner.dialect,
 		exec(sql) {
 			log.push(`exec:${sql}`);
 			inner.exec(sql);

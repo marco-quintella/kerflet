@@ -1,6 +1,6 @@
 # Design
 
-This document is the v0.1 contract. It records the decisions the scope plan depends on. When a rule changes, change it here first, then update the plan and the code in the same wave.
+This document is the v0.2 contract. It records the decisions the scope plan depends on. When a rule changes, change it here first, then update the plan and the code in the same wave.
 
 ## Tenets
 
@@ -9,8 +9,8 @@ This document is the v0.1 contract. It records the decisions the scope plan depe
 3. Explicit over implicit. Relation loads are named. Writes name their columns. `update` and `delete` name their `where`.
 4. Fail at the earliest gate. Types first, then `kerflet check`, then migration preconditions, then the runtime boundary.
 5. Diagnostics an agent can act on. Every failure has a stable code, a one-line message, detail lines, a fix command, and a docs link.
-6. The migration history is the database. Diffs and drift checks replay the real migration files in SQLite and read the schema back. There are no snapshot files to drift.
-7. Zero runtime dependencies. The package uses Node built-ins only.
+6. The migration history is the database. Diffs and drift checks replay the real migration files in a disposable SQLite or PostgreSQL schema and read the schema back. There are no snapshot files to drift.
+7. Zero runtime dependencies for SQLite. The package uses Node built-ins only; PostgreSQL is an optional `pg` peer dependency loaded lazily.
 
 ## Runtime
 
@@ -19,8 +19,9 @@ This document is the v0.1 contract. It records the decisions the scope plan depe
 | Node.js | 22.18 or newer on the 22 line, or 24 or newer |
 | Modules | ESM only |
 | TypeScript | 5.8 or newer, `erasableSyntaxOnly` on, `.ts` import extensions, `rewriteRelativeImportExtensions` for builds |
-| SQLite | `node:sqlite` (`DatabaseSync`), no native module |
-| Runtime dependencies | none |
+| SQLite | `node:sqlite` (`DatabaseSync`), synchronous driver, no native module |
+| PostgreSQL | optional `pg` peer dependency, async driver, loaded only when `dialect: "postgres"` |
+| Runtime dependencies | none (PostgreSQL apps install `pg` themselves) |
 
 Node 22.18 runs erasable TypeScript without a loader, and `node:sqlite` ships in the binary. The CLI imports `kerflet.config.ts` and `schema.ts` directly. Schema and config files use erasable syntax only.
 
@@ -31,9 +32,11 @@ packages/kerflet/src/
   schema/      model, builders, parse, defineSchema     export ./schema
   config/      defineConfig, config parse                export ./config
   codec/       column kinds, encode, validate, decode, row parse
-  query/       query plan types, where compiler, SQL compile for SQLite
+  query/       query plan types, where compiler, SQL compile for both dialects
   client/      createClient, per-client queue, transaction context, raw sql
-  sqlite/      driver over node:sqlite, introspection
+  driver.ts    Dialect, Driver contract (sync or Promise results), placeholder helpers
+  sqlite/      synchronous driver over node:sqlite, introspection
+  postgres/    lazy pg driver, PostgreSQL introspection
   migrate/     diff, emit, checksum, ledger, apply, status
   check/       runCheck: schema, replay, drift, live database, pending
   cli/         argument parsing, config load, commands, output, exit codes
@@ -42,7 +45,7 @@ packages/kerflet/src/
   index.ts     public runtime exports                           export .
 ```
 
-Dependency rule: `schema`, `codec`, `query`, and the diff and emit functions in `migrate/` are pure functions over data. Only `sqlite/driver.ts` imports `node:sqlite`. File reads and writes live in `migrate/` for migration files and the ledger, in `check/` for replaying files through `migrate/`, and in `cli/` for config and output. A module never imports from `cli/`.
+Dependency rule: `schema`, `codec`, `query`, and the diff and emit functions in `migrate/` are pure functions over data. Only `sqlite/driver.ts` imports `node:sqlite`; only `postgres/driver.ts` imports `pg`, dynamically. File reads and writes live in `migrate/` for migration files and the ledger, in `check/` for replaying files through `migrate/`, and in `cli/` for config and output. A module never imports from `cli/`.
 
 ## Core data model
 
@@ -144,7 +147,7 @@ Relations come from foreign keys on `id` columns.
 - Inverse relation: on the target table. The name is the source table name by default.
 - Both names can be overridden with `relation` and `inverse` in `.references()`.
 
-`with` loads one level. For each requested relation the client runs one extra query with `WHERE key IN (?, ...)`, where the keys are the distinct ids from the parent rows. A `with` at the parent level costs one query per relation, never one per row. Nested `with` is a compile error and throws `KRF4002` at runtime.
+`with` loads up to two relation levels. For each requested relation the client runs one extra query with `WHERE key IN (?, ...)` (`$1, ...` on PostgreSQL), where the keys are the distinct ids from the parent rows. Each relation at each level costs one query, never one per row. A third level is a compile error and throws `KRF4002` at runtime.
 
 ## Type-level contract
 
@@ -310,21 +313,21 @@ error  KRF3006  database differs from schema
 
 1. Load config, then import the schema module, then parse the schema (`KRF5xxx`, `KRF1xxx`).
 2. List `migrations/*.sql`. Require numbers 0001 to N with no gaps or repeats (`KRF3001`).
-3. Open an in-memory SQLite database, apply every file in order inside one transaction, record checksums in an in-memory ledger (`KRF3009`).
+3. Replay every file in order inside one transaction in an in-memory SQLite database, or for PostgreSQL in a scratch schema created in one rolled-back transaction (`KRF3009`). With PostgreSQL and `--offline`, skip replay and live checks.
 4. Introspect the replayed database and diff it against the schema model (`KRF3006`).
-5. Unless `--offline`: if the configured database file exists, open it, read `_kerflet_migrations`, and report edited files (`KRF3002`), unknown versions (`KRF3003`), pending files (`KRF3004`), and a live schema diff (`KRF3006`). A missing database file is not a finding; the replay in step 4 already covers the schema.
+5. Unless `--offline`: for SQLite, if the configured database file exists, open it; for PostgreSQL, connect to the URL. Read `_kerflet_migrations` and report edited files (`KRF3002`), unknown versions (`KRF3003`), pending files (`KRF3004`), and a live schema diff (`KRF3006`). A missing SQLite database file is not a finding; the replay in step 4 already covers the schema.
 6. Return findings and info. Exit 1 when any finding is an error.
 
 ### Migration files
 
 - Name: `NNNN_slug.sql`, `NNNN` from `0001`, `slug` in `[a-z0-9][a-z0-9_-]*` in 1 to 64 characters.
-- Content: plain SQLite SQL in UTF-8 with LF line endings. No down section in v0.1.
+- Content: plain SQL for the configured dialect in UTF-8 with LF line endings. No down section.
 - Checksum: SHA-256 of the file bytes after CRLF to LF normalization.
-- Ledger table: `_kerflet_migrations(version INTEGER PRIMARY KEY, name TEXT NOT NULL, checksum TEXT NOT NULL, applied_at TEXT NOT NULL)`. `applied_at` is an ISO-8601 UTC string.
+- Ledger table: `_kerflet_migrations(version INTEGER PRIMARY KEY, name TEXT NOT NULL, checksum TEXT NOT NULL, applied_at TEXT NOT NULL)` (BIGINT version on PostgreSQL). `applied_at` is an ISO-8601 UTC string.
 
 `migrate create`:
 
-1. Replay the existing files in an in-memory database and introspect it.
+1. Replay the existing files in an in-memory SQLite database or a PostgreSQL scratch schema (no files needs no connection) and introspect it.
 2. Diff the result against the schema model.
 3. Supported automatic changes: create table, add column, create index, drop index. A NOT NULL column without a static default on a table with rows raises `KRF3008`.
 4. Any drop table, drop column, kind change, nullability tightening, or foreign key change raises `KRF3005` and writes nothing. A human writes that file.
@@ -335,7 +338,7 @@ error  KRF3006  database differs from schema
 
 1. Validate the ledger against the files (`KRF3001`, `KRF3002`, `KRF3003`).
 2. Run preconditions for each pending file (`KRF3008`).
-3. Open one transaction with `BEGIN IMMEDIATE`, execute each pending file in order, insert its ledger row, then commit. Any error rolls back everything and reports `KRF3009` with the file name and the SQLite message.
+3. Open one transaction with `BEGIN IMMEDIATE` on SQLite or `BEGIN` on PostgreSQL, execute each pending file in order, insert its ledger row, then commit. Any error rolls back everything and reports `KRF3009` with the file name and the database message.
 
 ## Determinism
 
@@ -353,11 +356,11 @@ error  KRF3006  database differs from schema
 | `db push` or auto-sync | Never | Schema changes go through a reviewed migration file. |
 | Destructive SQL generation | Never | A human writes drops and alters. Kerflet verifies the result. |
 | Down migrations | No | Roll forward with a new migration. |
-| Upsert | v0.2 | Adds a second write path. Revisit with evidence. |
-| Nested `with` | v0.2 | Types and queries stay simple at one level in v0.1. |
+| Upsert | v0.2 or later | Adds a second write path. Revisit with evidence. |
+| Nested `with` beyond two levels | Later | v0.2 loads up to two relation levels; a third level is rejected. |
 | Nested transactions and savepoints | v0.2 | `KRF4003` points at restructuring the unit. |
 | Natural and composite primary keys | Later | One `id` column per table keeps ids, relations, and types simple. |
-| `select` narrowing, aggregates, `groupBy` | v0.2 or later | Not needed to prove the thesis. |
-| Postgres driver | v0.2 | The driver seam and async client exist for it. |
-| `kerflet init` scaffolding | v0.2 | The quickstart is three files. |
-| Agent evaluation harness | v0.2 | v0.1 proves each gate with the failure-mode tests. |
+| `select` narrowing, aggregates, `groupBy` | Later | Not needed to prove the thesis. |
+| Postgres driver | Shipped in v0.2 | Optional `pg` peer, same typed surface, migrations, introspection, check and CLI. |
+| `kerflet init` scaffolding | Shipped in v0.2 | Creates config, schema, first migration and validates for SQLite or PostgreSQL. |
+| Agent evaluation harness | v0.2 | Task runner and report live in `bench/agent-eval`. |

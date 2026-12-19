@@ -1,4 +1,5 @@
 import { existsSync } from "node:fs";
+import type { Dialect, Driver } from "../driver.ts";
 import {
 	fail,
 	findingFromError,
@@ -11,6 +12,8 @@ import { loadMigrationFiles, stripSqlExtension } from "../migrate/files.ts";
 import { ledgerExists, readLedger } from "../migrate/ledger.ts";
 import { replayIntoMemory } from "../migrate/replay.ts";
 import { validateLedger } from "../migrate/validate.ts";
+import { openPostgresDriver } from "../postgres/driver.ts";
+import { introspectPostgresModel } from "../postgres/introspect.ts";
 import { loadSchemaModule } from "../schema/load.ts";
 import type { SchemaModel } from "../schema/model.ts";
 import { openSqliteDriver } from "../sqlite/driver.ts";
@@ -21,6 +24,7 @@ export interface CheckOptions {
 	readonly databasePath: string;
 	readonly migrationsDir: string;
 	readonly offline?: boolean;
+	readonly dialect?: Dialect;
 }
 
 export interface CheckInfo {
@@ -59,6 +63,66 @@ function driftHint(diff: DiffResult): string {
 	return "Write migrations/NNNN_<slug>.sql yourself, then run kerflet check.";
 }
 
+async function checkLiveDatabase(
+	options: CheckOptions,
+	model: SchemaModel,
+	loadedFiles: ReturnType<typeof loadMigrationFiles>["files"],
+	pushError: (error: KerfletError) => void,
+	info: { pending: number; databaseChecked: boolean },
+): Promise<void> {
+	const dialect = options.dialect ?? "sqlite";
+	if (dialect === "sqlite") {
+		if (
+			options.offline === true ||
+			options.databasePath === ":memory:" ||
+			!existsSync(options.databasePath)
+		) {
+			return;
+		}
+	}
+	if (options.offline === true && dialect === "sqlite") return;
+	if (options.offline === true && dialect === "postgres") return;
+	info.databaseChecked = true;
+	const driver: Driver =
+		dialect === "postgres"
+			? openPostgresDriver(options.databasePath)
+			: openSqliteDriver(options.databasePath, { readOnly: true });
+	try {
+		const ledger = (await ledgerExists(driver)) ? await readLedger(driver) : [];
+		const validation = validateLedger(loadedFiles, ledger);
+		for (const error of validation.findings) pushError(error);
+		info.pending = validation.pending.length;
+		if (validation.pending.length > 0) {
+			pushError(
+				fail("KRF3004", {
+					detail: validation.pending.map((file) => `pending ${stripSqlExtension(file.fileName)}`),
+					hint: "kerflet migrate apply",
+					file: options.databasePath,
+				}),
+			);
+		}
+		const live =
+			dialect === "postgres"
+				? await introspectPostgresModel(driver)
+				: await introspectModel(driver);
+		const diff = diffModels(live, model);
+		if (!diff.empty) {
+			pushError(
+				fail("KRF3006", {
+					detail: diff.drift.map(formatDriftLine),
+					hint: driftHint(diff),
+					file: options.databasePath,
+				}),
+			);
+		}
+	} catch (error) {
+		if (isKerfletError(error)) pushError(error);
+		else throw error;
+	} finally {
+		await driver.close();
+	}
+}
+
 export async function runCheck(options: CheckOptions): Promise<CheckResult> {
 	const findings: SerializedFinding[] = [];
 	const info = {
@@ -71,6 +135,7 @@ export async function runCheck(options: CheckOptions): Promise<CheckResult> {
 	const pushError = (error: KerfletError): void => {
 		findings.push(findingFromError(error));
 	};
+	const dialect = options.dialect ?? "sqlite";
 
 	let model: SchemaModel;
 	try {
@@ -88,8 +153,20 @@ export async function runCheck(options: CheckOptions): Promise<CheckResult> {
 	info.migrationFiles = loaded.files.length;
 	for (const error of loaded.findings) pushError(error);
 
-	if (loaded.numberingValid) {
-		const replay = replayIntoMemory(loaded.files);
+	if (loaded.numberingValid && !(dialect === "postgres" && options.offline === true)) {
+		let replay;
+		try {
+			replay = await replayIntoMemory(loaded.files, {
+				dialect,
+				database: options.databasePath,
+			});
+		} catch (error) {
+			if (isKerfletError(error)) {
+				pushError(error);
+				return { ok: false, findings, info };
+			}
+			throw error;
+		}
 		if (replay.finding !== null) {
 			pushError(replay.finding);
 		} else if (replay.model !== null) {
@@ -107,47 +184,7 @@ export async function runCheck(options: CheckOptions): Promise<CheckResult> {
 		}
 	}
 
-	if (
-		options.offline !== true &&
-		options.databasePath !== ":memory:" &&
-		existsSync(options.databasePath)
-	) {
-		info.databaseChecked = true;
-		try {
-			const driver = openSqliteDriver(options.databasePath, { readOnly: true });
-			try {
-				const ledger = ledgerExists(driver) ? readLedger(driver) : [];
-				const validation = validateLedger(loaded.files, ledger);
-				for (const error of validation.findings) pushError(error);
-				info.pending = validation.pending.length;
-				if (validation.pending.length > 0) {
-					pushError(
-						fail("KRF3004", {
-							detail: validation.pending.map((file) => `pending ${stripSqlExtension(file.fileName)}`),
-							hint: "kerflet migrate apply",
-							file: options.databasePath,
-						}),
-					);
-				}
-				const live = introspectModel(driver);
-				const diff = diffModels(live, model);
-				if (!diff.empty) {
-					pushError(
-						fail("KRF3006", {
-							detail: diff.drift.map(formatDriftLine),
-							hint: driftHint(diff),
-							file: options.databasePath,
-						}),
-					);
-				}
-			} finally {
-				driver.close();
-			}
-		} catch (error) {
-			if (isKerfletError(error)) pushError(error);
-			else throw error;
-		}
-	}
+	await checkLiveDatabase(options, model, loaded.files, pushError, info);
 
 	return { ok: findings.length === 0, findings, info };
 }

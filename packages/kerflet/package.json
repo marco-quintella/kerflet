@@ -1,6 +1,6 @@
 {
   "name": "kerflet",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "The agent-friendly TypeScript ORM. Schema, types, and migrations that fit, and fail loudly when they don't.",
   "license": "MIT",
   "type": "module",
@@ -36,9 +36,13 @@
     "typecheck": "tsc -p tsconfig.json --noEmit"
   },
   "peerDependencies": {
+    "pg": ">=8.0.0",
     "typescript-eslint": ">=8.0.0"
   },
   "peerDependenciesMeta": {
+    "pg": {
+      "optional": true
+    },
     "typescript-eslint": {
       "optional": true
     }

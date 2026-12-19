@@ -22,6 +22,8 @@ export async function execute(configFlag: string | undefined, name: string): Pro
 			schemaPath: cfg.resolved.schemaPath,
 			migrationsDir: cfg.resolved.migrationsDir,
 			name,
+			dialect: cfg.resolved.dialect,
+			database: cfg.resolved.databasePath,
 		});
 		const ok = result.findings.length === 0;
 		return {

@@ -1,3 +1,4 @@
+import { placeholder, type Dialect } from "../driver.ts";
 import { encodeValue } from "../codec/codecs.ts";
 import { fail, formatValue } from "../errors.ts";
 import type { ColumnModel, ColumnModelKind, SchemaModel, TableModel } from "../schema/model.ts";
@@ -204,32 +205,37 @@ export function validatePaging(limit: unknown, offset: unknown, orderCount: numb
 	}
 }
 
-function compileCondition(condition: Condition, params: unknown[]): string {
+function push(params: unknown[], dialect: Dialect, value: unknown): string {
+	params.push(value);
+	return placeholder(dialect, params.length);
+}
+
+function compileCondition(condition: Condition, params: unknown[], dialect: Dialect): string {
 	switch (condition.op) {
 		case "cmp": {
 			const column = quoteIdent(condition.column);
-			params.push(condition.value);
 			if (condition.operator === "like") {
-				return `${column} LIKE ?`;
+				return `${column} LIKE ${push(params, dialect, condition.value)}`;
 			}
-			return `${column} ${condition.operator} ?`;
+			return `${column} ${condition.operator} ${push(params, dialect, condition.value)}`;
 		}
 		case "in": {
 			if (condition.values.length === 0) {
 				return condition.negate ? "1 = 1" : "0 = 1";
 			}
-			const placeholders = condition.values.map(() => "?").join(", ");
-			for (const value of condition.values) params.push(value);
+			const placeholders = condition.values
+				.map((value) => push(params, dialect, value))
+				.join(", ");
 			return `${quoteIdent(condition.column)} ${condition.negate ? "NOT IN" : "IN"} (${placeholders})`;
 		}
 		case "null":
 			return `${quoteIdent(condition.column)} IS ${condition.equals ? "NULL" : "NOT NULL"}`;
 		case "and": {
-			const parts = condition.terms.map((term) => compileCondition(term, params));
+			const parts = condition.terms.map((term) => compileCondition(term, params, dialect));
 			return parts.length === 1 ? (parts[0] as string) : `(${parts.join(" AND ")})`;
 		}
 		case "or": {
-			const parts = condition.terms.map((term) => compileCondition(term, params));
+			const parts = condition.terms.map((term) => compileCondition(term, params, dialect));
 			return parts.length === 1 ? (parts[0] as string) : `(${parts.join(" OR ")})`;
 		}
 	}
@@ -239,17 +245,26 @@ function columnList(table: TableModel): string {
 	return table.columns.map((column) => quoteIdent(column.name)).join(", ");
 }
 
-function whereClause(condition: Condition | undefined, params: unknown[], required: boolean): string {
+function whereClause(
+	condition: Condition | undefined,
+	params: unknown[],
+	required: boolean,
+	dialect: Dialect,
+): string {
 	if (condition === undefined) {
 		if (required) {
 			throw fail("KRF4001", { detail: ["update and delete need a where condition"] });
 		}
 		return "";
 	}
-	return ` WHERE ${compileCondition(condition, params)}`;
+	return ` WHERE ${compileCondition(condition, params, dialect)}`;
 }
 
-export function compileSqlite(plan: QueryPlan, model: SchemaModel): CompiledSql {
+export function compilePlan(
+	plan: QueryPlan,
+	model: SchemaModel,
+	dialect: Dialect,
+): CompiledSql {
 	const table = model.tables.get(plan.table);
 	if (table === undefined) {
 		throw fail("KRF4005", { detail: [`table ${plan.table}`, "expected a table in the schema", "received unknown table"] });
@@ -259,7 +274,7 @@ export function compileSqlite(plan: QueryPlan, model: SchemaModel): CompiledSql 
 		case "select": {
 			validatePaging(plan.limit, plan.offset, plan.orderBy.length, table.name);
 			let sql = `SELECT ${columnList(table)} FROM ${quoteIdent(table.name)}`;
-			sql += whereClause(plan.where, params, false);
+			sql += whereClause(plan.where, params, false, dialect);
 			if (plan.orderBy.length > 0) {
 				const order = plan.orderBy
 					.map((term: OrderTerm) => `${quoteIdent(term.column)} ${term.direction === "desc" ? "DESC" : "ASC"}`)
@@ -267,11 +282,9 @@ export function compileSqlite(plan: QueryPlan, model: SchemaModel): CompiledSql 
 				sql += ` ORDER BY ${order}`;
 			}
 			if (plan.limit !== undefined) {
-				sql += " LIMIT ?";
-				params.push(plan.limit);
+				sql += ` LIMIT ${push(params, dialect, plan.limit)}`;
 				if (plan.offset !== undefined) {
-					sql += " OFFSET ?";
-					params.push(plan.offset);
+					sql += ` OFFSET ${push(params, dialect, plan.offset)}`;
 				}
 			}
 			return { sql, params };
@@ -285,10 +298,7 @@ export function compileSqlite(plan: QueryPlan, model: SchemaModel): CompiledSql 
 				};
 			}
 			const cols = keys.map((key) => quoteIdent(key)).join(", ");
-			const values = keys.map((key) => {
-				params.push(plan.values[key]);
-				return "?";
-			});
+			const values = keys.map((key) => push(params, dialect, plan.values[key]));
 			return {
 				sql: `INSERT INTO ${quoteIdent(table.name)} (${cols}) VALUES (${values.join(", ")}) RETURNING ${columnList(table)}`,
 				params,
@@ -303,10 +313,7 @@ export function compileSqlite(plan: QueryPlan, model: SchemaModel): CompiledSql 
 			const cols = keys.map((key) => quoteIdent(key)).join(", ");
 			const rowPlaceholders: string[] = [];
 			for (const row of plan.rows) {
-				const placeholders = keys.map((key) => {
-					params.push(row[key]);
-					return "?";
-				});
+				const placeholders = keys.map((key) => push(params, dialect, row[key]));
 				rowPlaceholders.push(`(${placeholders.join(", ")})`);
 			}
 			return {
@@ -324,21 +331,28 @@ export function compileSqlite(plan: QueryPlan, model: SchemaModel): CompiledSql 
 				if (column === undefined || column.isId) {
 					throw fail("KRF4005", { detail: [`column ${table.name}.${key}`, "expected a writable column", "received invalid column"] });
 				}
-				params.push(plan.set[key]);
-				return `${quoteIdent(key)} = ?`;
+				return `${quoteIdent(key)} = ${push(params, dialect, plan.set[key])}`;
 			});
 			if (plan.where === undefined || plan.where === null) {
 				throw fail("KRF4001", { detail: [`table ${table.name}`, "update needs a where condition"] });
 			}
-			const sql = `UPDATE ${quoteIdent(table.name)} SET ${sets.join(", ")}${whereClause(plan.where, params, true)} RETURNING ${columnList(table)}`;
+			const sql = `UPDATE ${quoteIdent(table.name)} SET ${sets.join(", ")}${whereClause(plan.where, params, true, dialect)} RETURNING ${columnList(table)}`;
 			return { sql, params };
 		}
 		case "delete": {
 			if (plan.where === undefined || plan.where === null) {
 				throw fail("KRF4001", { detail: [`table ${table.name}`, "delete needs a where condition"] });
 			}
-			const sql = `DELETE FROM ${quoteIdent(table.name)}${whereClause(plan.where, params, true)} RETURNING ${columnList(table)}`;
+			const sql = `DELETE FROM ${quoteIdent(table.name)}${whereClause(plan.where, params, true, dialect)} RETURNING ${columnList(table)}`;
 			return { sql, params };
 		}
 	}
+}
+
+export function compileSqlite(plan: QueryPlan, model: SchemaModel): CompiledSql {
+	return compilePlan(plan, model, "sqlite");
+}
+
+export function compilePostgres(plan: QueryPlan, model: SchemaModel): CompiledSql {
+	return compilePlan(plan, model, "postgres");
 }

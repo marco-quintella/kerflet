@@ -16,6 +16,22 @@ jobs:
       matrix:
         node: ["22.18", "24"]
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: kerflet
+          POSTGRES_HOST_AUTH_METHOD: trust
+          POSTGRES_DB: kerflet
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U kerflet"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      KERFLET_TEST_POSTGRES_URL: postgres://kerflet@localhost:5432/kerflet
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
@@ -30,6 +46,7 @@ jobs:
       - run: pnpm lint
       - run: pnpm build
       - run: pnpm test
+      - run: node scripts/verify-v0.2.ts
       - run: pnpm build:site
       - run: pnpm typecheck:fixtures
 

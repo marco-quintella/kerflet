@@ -1,6 +1,8 @@
 import { existsSync } from "node:fs";
+import type { Dialect, Driver } from "../driver.ts";
 import { KerfletError, isKerfletError } from "../errors.ts";
-import { openSqliteDriver, type Driver } from "../sqlite/driver.ts";
+import { openPostgresDriver } from "../postgres/driver.ts";
+import { openSqliteDriver } from "../sqlite/driver.ts";
 import { loadMigrationFiles, padVersion, stripSqlExtension } from "./files.ts";
 import { ledgerExists, readLedger } from "./ledger.ts";
 import { validateLedger } from "./validate.ts";
@@ -8,6 +10,7 @@ import { validateLedger } from "./validate.ts";
 export interface StatusOptions {
 	readonly database: string;
 	readonly migrations: string;
+	readonly dialect?: Dialect;
 }
 
 export interface StatusInfo {
@@ -21,25 +24,29 @@ export interface StatusResult {
 	readonly info: StatusInfo;
 }
 
-export function migrationStatus(options: StatusOptions): StatusResult {
+export async function migrationStatus(options: StatusOptions): Promise<StatusResult> {
 	const loaded = loadMigrationFiles(options.migrations);
 	const findings: KerfletError[] = [...loaded.findings];
 	const noLedger = { applied: [], pending: [], unknown: [] } satisfies StatusInfo;
+	const dialect = options.dialect ?? "sqlite";
 
-	if (options.database !== ":memory:" && !existsSync(options.database)) {
+	if (dialect === "sqlite" && options.database !== ":memory:" && !existsSync(options.database)) {
 		const pending = loaded.files.map((file) => stripSqlExtension(file.fileName));
 		return { findings, info: { applied: [], pending, unknown: [] } };
 	}
 
 	let driver: Driver;
 	try {
-		driver = openSqliteDriver(options.database, { readOnly: options.database !== ":memory:" });
+		driver =
+			dialect === "postgres"
+				? openPostgresDriver(options.database)
+				: openSqliteDriver(options.database, { readOnly: options.database !== ":memory:" });
 	} catch (error) {
 		if (isKerfletError(error)) findings.push(error);
 		return { findings, info: noLedger };
 	}
 	try {
-		const ledger = ledgerExists(driver) ? readLedger(driver) : [];
+		const ledger = (await ledgerExists(driver)) ? await readLedger(driver) : [];
 		const validation = validateLedger(loaded.files, ledger);
 		findings.push(...validation.findings);
 		return {
@@ -50,7 +57,11 @@ export function migrationStatus(options: StatusOptions): StatusResult {
 				unknown: validation.unknown.map((row) => `${padVersion(row.version)}_${row.name}`),
 			},
 		};
+	} catch (error) {
+		if (error instanceof KerfletError) findings.push(error);
+		else throw error;
+		return { findings, info: noLedger };
 	} finally {
-		driver.close();
+		await driver.close();
 	}
 }

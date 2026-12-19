@@ -12,8 +12,9 @@ Read this page instead of the source. Every public export is named here.
 - Inside db.transaction(async (tx) => ...) call tx, never db. Calling db there rejects with KRF4008.
 - update and delete require a where with at least one condition. update needs at least one column in data.
 - JSON columns need a parser at schema time and cannot be used in where or orderBy.
-- with loads one relation level. Nested with is a compile error and KRF4002 at runtime.
+- with loads up to two relation levels. A third level is a compile error and KRF4002 at runtime.
 - Paging needs orderBy: limit or offset requires orderBy, and offset requires limit.
+- Raw sql templates use ? on SQLite and $1..$n on PostgreSQL; write ${value} in the template, never a placeholder.
 - Timestamp filters and defaults take Date objects. Booleans are booleans, not 0 or 1.
 
 ## Errors
@@ -37,6 +38,8 @@ Exports: createClient, KerfletError, ERROR_MESSAGES, docsUrl. Type helpers: Infe
 
 const db = createClient({ schema, database: "./data/app.db" });
 
+For PostgreSQL pass dialect: "postgres" and a postgres:// URL as database. Install the optional pg peer dependency in the app. dialect defaults to "sqlite".
+
 - db.<table>.findMany({ where?, orderBy?, limit?, offset?, with? })
 - db.<table>.findOne({ where, orderBy?, with? })
 - db.<table>.insert(values)
@@ -46,13 +49,13 @@ const db = createClient({ schema, database: "./data/app.db" });
 - db.<table>.findMany({ where: { authorId, title: { like: "%a%" } }, orderBy: [{ createdAt: "desc" }, { id: "asc" }], limit: 20, offset: 0, with: { author: true } })
 - where: column equality, null on nullable columns, { in: [...] }, { notIn: [...] }, { like: "pattern" } on text, { gt | gte | lt | lte } on integer, real and timestamp, and { or: [where, ...] }. Top-level keys are ANDed.
 - orderBy: array of single-key objects { column: "asc" | "desc" }.
-- db.transaction(async (tx) => result) runs BEGIN IMMEDIATE, commits on resolve, rolls back on throw. Nested transaction: KRF4003.
+- db.transaction(async (tx) => result) runs BEGIN IMMEDIATE on SQLite or BEGIN on PostgreSQL, commits on resolve, rolls back on throw. Nested transaction: KRF4003.
 - db.sql`select ... where id = ${value}` returns raw rows: .all() Promise<unknown[]>, .get() Promise<unknown>, .run() Promise<{ changes }>. Results are not parsed; prefer the typed API.
 - await db.close() closes the connection.
 
 ## Config entry point: kerflet/config
 
-Exports: defineConfig. In kerflet.config.ts: export default defineConfig({ schema, database, migrations }). Defaults: ./src/db/schema.ts, ./data/app.db, ./migrations, resolved from the config file directory. The `--config` file and the resolved schema, database, and migrations paths must stay inside the current working directory; paths that escape it fail with KRF5002.
+Exports: defineConfig. In kerflet.config.ts: export default defineConfig({ schema, database, migrations, dialect }). Defaults: ./src/db/schema.ts, ./data/app.db, ./migrations, dialect "sqlite", resolved from the config file directory. When dialect is "postgres", database must be a postgres:// or postgresql:// URL; the default database path is not used. The `--config` file and the resolved schema, database, and migrations paths must stay inside the current working directory; paths that escape it fail with KRF5002.
 
 ## Lint entry point: kerflet/lint
 
@@ -60,11 +63,14 @@ Default export is a flat ESLint config for TypeScript files. It enables @typescr
 
 ## CLI
 
+- kerflet init [--dialect sqlite|postgres] [--json]
 - kerflet check [--offline] [--json] [--config <path>]
 - kerflet migrate create --name <slug> [--json] [--config <path>]
 - kerflet migrate apply [--json] [--config <path>]
 - kerflet migrate status [--json] [--config <path>]
 - kerflet doctor [--json] [--config <path>]
+
+kerflet init creates kerflet.config.ts, src/db/schema.ts, and migrations/0001_init.sql in an empty directory and rejects a non-empty directory with KRF5002. --offline skips the PostgreSQL replay and live check; SQLite still replays migrations in memory.
 
 Exit codes: 0 ok, 1 findings, 2 bad usage, 70 unexpected error. --json prints one JSON document { ok, command, findings, info } on stdout. Findings carry code, severity, message, detail, hint, docs, and optional file and line. Kerflet needs Node 22.18+ on the 22 line or 24+; any other version fails with KRF5005. A migrate create slug matches [a-z0-9][a-z0-9_-]* in 1 to 64 characters.
 

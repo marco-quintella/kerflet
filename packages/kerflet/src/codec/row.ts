@@ -1,4 +1,5 @@
 import crypto from "node:crypto";
+import type { Dialect } from "../driver.ts";
 import { fail, formatValue } from "../errors.ts";
 import type { ColumnModel, TableModel } from "../schema/model.ts";
 import { describeRaw, decodeValue, encodeValue, kindDescription } from "./codecs.ts";
@@ -6,11 +7,12 @@ import { describeRaw, decodeValue, encodeValue, kindDescription } from "./codecs
 export function parseRow(
 	table: TableModel,
 	raw: Record<string, unknown>,
+	dialect: Dialect = "sqlite",
 ): Record<string, unknown> {
 	const rowId = raw.id;
 	const row: Record<string, unknown> = {};
 	for (const column of table.columns) {
-		row[column.name] = decodeValue(table, column, rowId, raw[column.name]);
+		row[column.name] = decodeValue(table, column, rowId, raw[column.name], dialect);
 	}
 	return row;
 }
@@ -28,6 +30,7 @@ function invalidColumn(table: TableModel, column: string, expected: string, rece
 export function prepareInsertRow(
 	table: TableModel,
 	values: Record<string, unknown>,
+	dialect: Dialect = "sqlite",
 ): Record<string, unknown> {
 	for (const key of Object.keys(values)) {
 		if (columnByName(table, key) === undefined) {
@@ -40,11 +43,11 @@ export function prepareInsertRow(
 			Object.prototype.hasOwnProperty.call(values, column.name) &&
 			values[column.name] !== undefined;
 		if (provided) {
-			row[column.name] = encodeValue(table, column, values[column.name]);
+			row[column.name] = encodeValue(table, column, values[column.name], dialect);
 			continue;
 		}
 		if (column.isId && column.kind === "integer") {
-			row[column.name] = null;
+			// Let SQLite rowid and PostgreSQL identity generate the id.
 			continue;
 		}
 		if (column.isId && column.kind === "uuid") {
@@ -55,7 +58,7 @@ export function prepareInsertRow(
 			const value = column.defaultValue === undefined && column.kind === "timestamp"
 				? new Date()
 				: column.defaultValue;
-			row[column.name] = encodeValue(table, column, value);
+			row[column.name] = encodeValue(table, column, value, dialect);
 			continue;
 		}
 		if (column.nullable) {
@@ -76,6 +79,7 @@ export function prepareInsertRow(
 export function prepareUpdateData(
 	table: TableModel,
 	data: Record<string, unknown>,
+	dialect: Dialect = "sqlite",
 ): Record<string, unknown> {
 	const keys = Object.keys(data).filter((key) => data[key] !== undefined);
 	if (keys.length === 0) {
@@ -92,7 +96,7 @@ export function prepareUpdateData(
 				detail: [`column ${table.name}.${column.name}`, "expected a writable column", `received id ${formatValue(data[key])}`],
 			});
 		}
-		set[key] = encodeValue(table, column, data[key]);
+		set[key] = encodeValue(table, column, data[key], dialect);
 	}
 	return set;
 }

@@ -1,3 +1,4 @@
+import type { Dialect } from "../driver.ts";
 import { fail, formatValue } from "../errors.ts";
 import { isDateInRange, isValidUuid } from "../schema/ident.ts";
 import type { ColumnModel, TableModel } from "../schema/model.ts";
@@ -44,7 +45,12 @@ function invalidWrite(table: TableModel, column: ColumnModel, value: unknown): n
 	throw fail("KRF4005", { detail: describeValueForWrite(table, column, value) });
 }
 
-export function encodeValue(table: TableModel, column: ColumnModel, value: unknown): unknown {
+export function encodeValue(
+	table: TableModel,
+	column: ColumnModel,
+	value: unknown,
+	dialect: Dialect = "sqlite",
+): unknown {
 	if (value === null) {
 		if (column.nullable) return null;
 		invalidWrite(table, column, value);
@@ -61,7 +67,7 @@ export function encodeValue(table: TableModel, column: ColumnModel, value: unkno
 			return value;
 		case "boolean":
 			if (typeof value !== "boolean") invalidWrite(table, column, value);
-			return encodeBoolean(value);
+			return dialect === "postgres" ? value : encodeBoolean(value);
 		case "timestamp":
 			if (
 				!(value instanceof Date) ||
@@ -70,7 +76,7 @@ export function encodeValue(table: TableModel, column: ColumnModel, value: unkno
 			) {
 				invalidWrite(table, column, value);
 			}
-			return value.getTime();
+			return dialect === "postgres" ? value : value.getTime();
 		case "uuid":
 			if (typeof value !== "string" || !isValidUuid(value)) invalidWrite(table, column, value);
 			return value;
@@ -120,6 +126,7 @@ export function decodeValue(
 	column: ColumnModel,
 	rowId: unknown,
 	raw: unknown,
+	dialect: Dialect = "sqlite",
 ): unknown {
 	if (raw === null) {
 		if (column.nullable) return null;
@@ -136,12 +143,13 @@ export function decodeValue(
 			if (typeof raw !== "number" || !Number.isFinite(raw)) invalidRow(table, column, rowId, raw);
 			return raw;
 		case "boolean": {
+			if (dialect === "postgres" && typeof raw === "boolean") return raw;
 			const decoded = decodeBooleanNumber(raw);
 			if (decoded === null) invalidRow(table, column, rowId, raw);
 			return decoded;
 		}
 		case "timestamp": {
-			const decoded = decodeTimestampValue(raw);
+			const decoded = raw instanceof Date ? raw.getTime() : decodeTimestampValue(raw);
 			if (decoded === null) invalidRow(table, column, rowId, raw);
 			return new Date(decoded);
 		}
@@ -156,9 +164,11 @@ export function decodeValue(
 		case "json": {
 			const parser = column.parser;
 			if (typeof parser !== "function") invalidRow(table, column, rowId, raw);
-			if (typeof raw !== "string") invalidRow(table, column, rowId, raw);
+			if (typeof raw !== "string" && !(dialect === "postgres" && typeof raw === "object")) {
+				invalidRow(table, column, rowId, raw);
+			}
 			try {
-				const parsed: unknown = JSON.parse(raw);
+				const parsed: unknown = typeof raw === "string" ? JSON.parse(raw) : raw;
 				return parser(parsed);
 			} catch {
 				invalidRow(table, column, rowId, raw, "reason JSON parse or parser failed");

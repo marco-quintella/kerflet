@@ -91,7 +91,7 @@ describe("migration planner", () => {
 		expect(first).not.toContain("2026");
 	});
 
-	it("round trips schema through SQL and introspection", () => {
+	it("round trips schema through SQL and introspection", async () => {
 		const project = makeTempProject();
 		try {
 			const model = emptySchemaModel();
@@ -119,7 +119,7 @@ describe("migration planner", () => {
 			createDatabaseFromSchema(project.databasePath, schema.model);
 			const driver = openSqliteDriver(project.databasePath);
 			try {
-				const introspected = introspectModel(driver);
+				const introspected = await introspectModel(driver);
 				const diff = diffModels(introspected, schema.model);
 				expect(diff.drift.map(formatDriftLine)).toEqual([]);
 				expect(diff.empty).toBe(true);
@@ -183,13 +183,13 @@ describe("migration planner", () => {
 		expect(diff.supported).toEqual([]);
 	});
 
-	it("detects an unknown declared type as drift", () => {
+	it("detects an unknown declared type as drift", async () => {
 		const project = makeTempProject();
 		try {
 			const driver = openSqliteDriver(project.databasePath);
 			driver.exec('CREATE TABLE "legacy" ("id" INTEGER PRIMARY KEY, "name" TEXT NOT NULL)');
 			try {
-				const introspected = introspectModel(driver);
+				const introspected = await introspectModel(driver);
 				const legacy = introspected.tables.get("legacy")!;
 				expect(legacy.columns[1]?.kind).toBe("unknown");
 				expect(legacy.columns[1]?.declaredType).toBe("TEXT");
@@ -264,15 +264,15 @@ describe("migration create, apply and status", () => {
 		const project = makeTempProject({ schema: DEFAULT_SCHEMA });
 		try {
 			await createMigration({ schemaPath: project.schemaPath, migrationsDir: project.migrationsDir, name: "init" });
-			const applied = applyMigrations({ database: project.databasePath, migrations: project.migrationsDir });
+			const applied = await applyMigrations({ database: project.databasePath, migrations: project.migrationsDir });
 			expect(applied.findings).toEqual([]);
 			expect(applied.info).toEqual({ applied: ["0001_init"], totalApplied: 1 });
 
-			const again = applyMigrations({ database: project.databasePath, migrations: project.migrationsDir });
+			const again = await applyMigrations({ database: project.databasePath, migrations: project.migrationsDir });
 			expect(again.findings).toEqual([]);
 			expect(again.info).toEqual({ applied: [], totalApplied: 1 });
 
-			const status = migrationStatus({ database: project.databasePath, migrations: project.migrationsDir });
+			const status = await migrationStatus({ database: project.databasePath, migrations: project.migrationsDir });
 			expect(status.info).toEqual({ applied: ["0001_init"], pending: [], unknown: [] });
 
 			const driver = openSqliteDriver(project.databasePath);
@@ -295,12 +295,12 @@ describe("migration create, apply and status", () => {
 		const project = makeTempProject({ schema: DEFAULT_SCHEMA });
 		try {
 			await createMigration({ schemaPath: project.schemaPath, migrationsDir: project.migrationsDir, name: "init" });
-			applyMigrations({ database: project.databasePath, migrations: project.migrationsDir });
+			await applyMigrations({ database: project.databasePath, migrations: project.migrationsDir });
 			const file = loadMigrationFiles(project.migrationsDir).files[0]!;
 			project.writeMigration(file.fileName, `${file.sql}\n-- edited\n`);
-			const status = migrationStatus({ database: project.databasePath, migrations: project.migrationsDir });
+			const status = await migrationStatus({ database: project.databasePath, migrations: project.migrationsDir });
 			expect(status.findings.map((finding) => finding.code)).toContain("KRF3002");
-			const apply = applyMigrations({ database: project.databasePath, migrations: project.migrationsDir });
+			const apply = await applyMigrations({ database: project.databasePath, migrations: project.migrationsDir });
 			expect(apply.findings.map((finding) => finding.code)).toContain("KRF3002");
 		} finally {
 			project.cleanup();
@@ -326,11 +326,11 @@ describe("migration create, apply and status", () => {
 		const project = makeTempProject({ schema: DEFAULT_SCHEMA });
 		try {
 			await createMigration({ schemaPath: project.schemaPath, migrationsDir: project.migrationsDir, name: "init" });
-			applyMigrations({ database: project.databasePath, migrations: project.migrationsDir });
+			await applyMigrations({ database: project.databasePath, migrations: project.migrationsDir });
 			const driver = openSqliteDriver(project.databasePath);
 			driver.run("INSERT INTO _kerflet_migrations (version, name, checksum, applied_at) VALUES (?, ?, ?, ?)", [9, "ghost", "abc", "2026-01-01T00:00:00.000Z"]);
 			driver.close();
-			const status = migrationStatus({ database: project.databasePath, migrations: project.migrationsDir });
+			const status = await migrationStatus({ database: project.databasePath, migrations: project.migrationsDir });
 			expect(status.findings.map((finding) => finding.code)).toContain("KRF3003");
 			expect(status.info.unknown).toEqual(["0009_ghost"]);
 		} finally {
@@ -338,12 +338,12 @@ describe("migration create, apply and status", () => {
 		}
 	});
 
-	it("rolls back every pending file when one fails with KRF3009 (F31)", () => {
+	it("rolls back every pending file when one fails with KRF3009 (F31)", async () => {
 		const project = makeTempProject();
 		try {
 			project.writeMigration("0001_ok.sql", 'CREATE TABLE "t" ("id" INTEGER PRIMARY KEY, "name" KERFLET_TEXT NOT NULL);');
 			project.writeMigration("0002_bad.sql", 'CREATE TABLE "u" ("id" INTEGER PRIMARY KEY);\nINSERT INTO "missing_table" ("x") VALUES (1);');
-			const result = applyMigrations({ database: project.databasePath, migrations: project.migrationsDir });
+			const result = await applyMigrations({ database: project.databasePath, migrations: project.migrationsDir });
 			expect(result.findings[0]?.code).toBe("KRF3009");
 			expect(result.findings[0]?.detail[0]).toBe("file 0002_bad.sql");
 			const driver = openSqliteDriver(project.databasePath);
@@ -364,15 +364,15 @@ describe("migration create, apply and status", () => {
 		const project = makeTempProject({ schema: DEFAULT_SCHEMA });
 		try {
 			await createMigration({ schemaPath: project.schemaPath, migrationsDir: project.migrationsDir, name: "init" });
-			applyMigrations({ database: project.databasePath, migrations: project.migrationsDir });
+			await applyMigrations({ database: project.databasePath, migrations: project.migrationsDir });
 			const driver = openSqliteDriver(project.databasePath);
 			driver.run("INSERT INTO users (email, name, role, createdAt) VALUES (?, ?, ?, ?)", ["a@example.com", "Ada", "member", 1]);
 			driver.close();
 			project.writeMigration("0002_add-nickname.sql", 'ALTER TABLE "users" ADD COLUMN "nickname" KERFLET_TEXT NOT NULL;');
-			const result = applyMigrations({ database: project.databasePath, migrations: project.migrationsDir });
+			const result = await applyMigrations({ database: project.databasePath, migrations: project.migrationsDir });
 			expect(result.findings[0]?.code).toBe("KRF3008");
 			expect(result.findings[0]?.detail.join(" ")).toContain("rows 1");
-			const status = migrationStatus({ database: project.databasePath, migrations: project.migrationsDir });
+			const status = await migrationStatus({ database: project.databasePath, migrations: project.migrationsDir });
 			expect(status.info.pending).toEqual(["0002_add-nickname"]);
 		} finally {
 			project.cleanup();

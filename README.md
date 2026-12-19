@@ -9,7 +9,7 @@
 
 Docs site: <https://marco-quintella.github.io/kerflet/>.
 
-> Status: v0.1 implemented. Scope in [docs/v0.1-scope.md](docs/v0.1-scope.md), rules in [docs/design.md](docs/design.md), agent guide in [docs/llms.txt](docs/llms.txt).
+> Status: v0.2 implemented. v0.1 scope in [docs/v0.1-scope.md](docs/v0.1-scope.md), rules in [docs/design.md](docs/design.md), agent guide in [docs/llms.txt](docs/llms.txt).
 
 ## What Kerflet is
 
@@ -17,7 +17,7 @@ Kerflet is an ORM for codebases that AI agents write and maintain. It makes thre
 
 1. A small, explicit API gives an agent fewer wrong patterns to copy.
 2. Types derived from one schema file turn drift into a compile error. There is no generate step, so there is no stale client.
-3. One command, `kerflet check`, replays every migration in a real SQLite database and reports every mismatch with the exact command that fixes it.
+3. One command, `kerflet check`, replays every migration in a real SQLite or PostgreSQL database and reports every mismatch with the exact command that fixes it.
 
 It does not compete on query features. It competes on how few silent failures an agent can ship.
 
@@ -28,13 +28,13 @@ It does not compete on query features. It competes on how few silent failures an
 | Uses a column that does not exist | `tsc` error from the schema-derived row type |
 | Treats a nullable column as always set | `T \| null` in the type |
 | Calls `update` or `delete` without `where` | Compile error, plus `KRF4001` at runtime |
-| Loads relations in a loop | No lazy loading. `with` runs one batched query per relation |
+| Loads relations in a loop | No lazy loading. `with` runs one batched query per relation, up to two levels |
 | Shares a lookup for two tables' ids | Branded id types on row values |
 | Edits the schema and forgets the migration | `kerflet check` replays migrations and reports `KRF3006` |
 | Edits a migration that already ran | Checksum ledger reports `KRF3002` |
 | Writes bad data into a row | Boundary parse reports `KRF4004` with the column and row id |
 
-The full list has 38 entries in [docs/failure-modes.md](docs/failure-modes.md). Each one names its gate and the release that ships it.
+The full list has 41 entries in [docs/failure-modes.md](docs/failure-modes.md). Each one names its gate and the release that ships it.
 
 ## Quickstart
 
@@ -46,6 +46,8 @@ npm init -y
 npm pkg set type=module
 npm install kerflet
 ```
+
+Or run `npx kerflet init --dialect sqlite` (or `--dialect postgres`) to create `kerflet.config.ts`, `src/db/schema.ts`, and `migrations/0001_init.sql`, then skip to `kerflet check`.
 
 Create `src/db/schema.ts`:
 
@@ -121,7 +123,7 @@ error  KRF3006  database differs from schema
   fix: kerflet migrate create --name add-users-bio
 ```
 
-v0.1 targets SQLite through built-in `node:sqlite`, Node 22.18+ on the 22 line or 24+, ESM, and zero runtime dependencies. PostgreSQL, nested relations, and upsert are planned for later.
+v0.2 supports SQLite through built-in `node:sqlite` and PostgreSQL through an optional `pg` peer dependency, on Node 22.18+ on the 22 line or 24+, ESM. It keeps zero runtime dependencies for SQLite apps, loads relations up to two levels, and ships `kerflet init` scaffolding. Upsert, savepoints, and aggregates remain planned for later.
 
 ## Agents
 
@@ -133,10 +135,11 @@ Read [docs/llms.txt](docs/llms.txt) first. It lists every public export, the can
 | --- | --- |
 | `packages/kerflet` | The `kerflet` package and the `kerflet` CLI |
 | `examples/todo-sqlite` | Example app with four migrations and a script |
-| `tests` | Unit, integration, CLI, type fixtures, and `agent-bugs` tests named after failure ids, plus the lint and docs tests that carry `F13`, `F37`, and `F38` (all 38 ids have a test) |
+| `tests` | Unit, integration, CLI, type fixtures, and `agent-bugs` tests named after failure ids, plus the lint and docs tests that carry `F13`, `F37`, and `F38` (all 38 v0.1 ids have a test; v0.2 adds F39 to F41) |
 | `formal/tla` | TLA+ model of the client queue and transaction boundary, checked by TLC |
 | `formal/lean` | Lean 4 proofs for identifier, guard, and codec rules, plus shared conformance vectors |
 | `scripts` | Acceptance checks, quickstart and pack smoke, performance probes, formal runners |
+| `bench/agent-eval` | Bug-injection tasks, `kerflet` and raw SQL fixtures, and the agent evaluation runner with its report |
 | `.cursor/skills/verify-kerflet` | Project skill for driving the CLI as a user |
 | `.cursor/skills/verify-kerflet-formal` | Project skill for the formal checks and their coverage record |
 
@@ -146,12 +149,14 @@ Read [docs/llms.txt](docs/llms.txt) first. It lists every public export, the can
 pnpm install
 pnpm check                 # typecheck, lint, build, tests, type fixtures
 node scripts/verify-v0.1.ts # acceptance checks A2 to A7
+node scripts/verify-v0.2.ts # v0.2 failure modes, docs, Postgres CI wiring
 bash scripts/quickstart-check.sh
 bash scripts/pack-smoke.sh
 bash scripts/formal-tla.sh
 bash scripts/formal-lean.sh
 node scripts/bench-runtime.ts
 node scripts/bench-check.ts
+node bench/agent-eval/runner.ts --help # agent evaluation harness; see bench/agent-eval/README.md
 ```
 
 ## Docs
@@ -160,7 +165,7 @@ node scripts/bench-check.ts
 | --- | --- |
 | [docs/llms.txt](docs/llms.txt) | One-page agent guide: exports, rules, workflow, error families |
 | [docs/v0.1-scope.md](docs/v0.1-scope.md) | In scope, out of scope, twelve PR units with dependencies and verification, acceptance criteria, risks |
-| [docs/failure-modes.md](docs/failure-modes.md) | The 38 failure modes Kerflet is designed to stop, with their gates |
+| [docs/failure-modes.md](docs/failure-modes.md) | The 41 failure modes Kerflet is designed to stop, with their gates |
 | [docs/design.md](docs/design.md) | Data model, type contract, schema DSL, client API, CLI, migration format, determinism rules |
 | [docs/errors.md](docs/errors.md) | Error codes `KRF1xxx` to `KRF5xxx` with messages and fixes |
 | [formal/tla/README.md](formal/tla/README.md) | Model, invariants, bounds, and how to run TLC |

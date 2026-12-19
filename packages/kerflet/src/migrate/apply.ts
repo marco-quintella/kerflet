@@ -1,4 +1,6 @@
+import { beginSql, type Dialect } from "../driver.ts";
 import { fail, KerfletError, isKerfletError } from "../errors.ts";
+import { openPostgresDriver } from "../postgres/driver.ts";
 import { quoteIdent } from "../query/compile.ts";
 import { openSqliteDriver } from "../sqlite/driver.ts";
 import { loadMigrationFiles, type MigrationFile } from "./files.ts";
@@ -8,6 +10,7 @@ import { validateLedger } from "./validate.ts";
 export interface ApplyOptions {
 	readonly database: string;
 	readonly migrations: string;
+	readonly dialect?: Dialect;
 }
 
 export interface ApplyInfo {
@@ -53,24 +56,28 @@ function messageOf(error: unknown): string {
 	return error instanceof Error ? error.message : String(error);
 }
 
-export function applyMigrations(options: ApplyOptions): ApplyResult {
+export async function applyMigrations(options: ApplyOptions): Promise<ApplyResult> {
 	const empty: ApplyInfo = { applied: [], totalApplied: 0 };
 	const loaded = loadMigrationFiles(options.migrations);
 	if (loaded.findings.length > 0) {
 		return { findings: loaded.findings, info: empty };
 	}
 
+	const dialect = options.dialect ?? "sqlite";
 	let driver;
 	try {
-		driver = openSqliteDriver(options.database);
+		driver =
+			dialect === "postgres"
+				? openPostgresDriver(options.database)
+				: openSqliteDriver(options.database);
 	} catch (error) {
 		if (error instanceof KerfletError) return { findings: [error], info: empty };
 		throw error;
 	}
 
 	try {
-		ensureLedger(driver);
-		const ledger = readLedger(driver);
+		await ensureLedger(driver);
+		const ledger = await readLedger(driver);
 		const validation = validateLedger(loaded.files, ledger);
 		if (validation.findings.length > 0) {
 			return { findings: validation.findings, info: { applied: [], totalApplied: ledger.length } };
@@ -83,12 +90,18 @@ export function applyMigrations(options: ApplyOptions): ApplyResult {
 		const preconditionFindings: KerfletError[] = [];
 		for (const file of pending) {
 			for (const candidate of notNullAlterCandidates(file.sql)) {
-				const tableRow = driver.get(
-					"SELECT name FROM sqlite_master WHERE type = 'table' AND name = ?",
-					[candidate.table],
-				);
+				const tableRow =
+					dialect === "postgres"
+						? await driver.get(
+								"SELECT table_name FROM information_schema.tables WHERE table_schema = current_schema() AND table_type = 'BASE TABLE' AND table_name = $1",
+								[candidate.table],
+							)
+						: await driver.get(
+								"SELECT name FROM sqlite_master WHERE type = 'table' AND name = ?",
+								[candidate.table],
+							);
 				if (tableRow === undefined) continue;
-				const countRow = driver.get(
+				const countRow = await driver.get(
 					`SELECT COUNT(*) AS n FROM ${quoteIdent(candidate.table)}`,
 					[],
 				);
@@ -112,23 +125,23 @@ export function applyMigrations(options: ApplyOptions): ApplyResult {
 			return { findings: preconditionFindings, info: { applied: [], totalApplied: ledger.length } };
 		}
 
-		driver.exec("BEGIN IMMEDIATE");
+		await driver.exec(beginSql(dialect));
 		try {
 			for (const file of pending) {
 				try {
-					driver.exec(file.sql);
+					await driver.exec(file.sql);
 				} catch (error) {
 					throw fail("KRF3009", {
 						detail: [`file ${file.fileName}`, messageOf(error)],
 						file: file.fileName,
 					});
 				}
-				insertLedgerRow(driver, file, new Date().toISOString());
+				await insertLedgerRow(driver, file, new Date().toISOString());
 			}
-			driver.exec("COMMIT");
+			await driver.exec("COMMIT");
 		} catch (error) {
 			try {
-				driver.exec("ROLLBACK");
+				await driver.exec("ROLLBACK");
 			} catch {
 				// The original error is the useful one.
 			}
@@ -148,7 +161,12 @@ export function applyMigrations(options: ApplyOptions): ApplyResult {
 				totalApplied: ledger.length + pending.length,
 			},
 		};
+	} catch (error) {
+		if (error instanceof KerfletError) {
+			return { findings: [error], info: empty };
+		}
+		throw error;
 	} finally {
-		driver.close();
+		await driver.close();
 	}
 }

@@ -1,14 +1,12 @@
 import { mkdirSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { DatabaseSync } from "node:sqlite";
+import type { Driver, RunResult } from "../driver.ts";
 import { fail, isKerfletError, KerfletError } from "../errors.ts";
 
-export interface RunResult {
-	readonly changes: number;
-	readonly lastInsertRowid: number | bigint;
-}
+export type { Driver, RunResult } from "../driver.ts";
 
-export interface Driver {
+export interface SqliteDriver extends Driver {
 	exec(sql: string): void;
 	all(sql: string, params: readonly unknown[]): Record<string, unknown>[];
 	get(sql: string, params: readonly unknown[]): Record<string, unknown> | undefined;
@@ -30,7 +28,7 @@ export function wrapSqliteError(error: unknown): KerfletError {
 export function openSqliteDriver(
 	databasePath: string,
 	options: { readOnly?: boolean } = {},
-): Driver {
+): SqliteDriver {
 	if (!options.readOnly && databasePath !== ":memory:" && databasePath !== "") {
 		try {
 			mkdirSync(dirname(resolve(databasePath)), { recursive: true });
@@ -78,6 +76,7 @@ export function openSqliteDriver(
 	}
 
 	return {
+		dialect: "sqlite",
 		exec(sql: string): void {
 			checkOpen();
 			try {

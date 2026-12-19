@@ -126,10 +126,14 @@ describe("agent bug guards (runtime)", () => {
 		});
 	});
 
-	it("F11 nested with is rejected at runtime with KRF4002", async () => {
+	it("F11 nested with loads two levels and rejects a third level with KRF4002", async () => {
 		await withDb(async ({ db }) => {
+			const user = await db.users.insert({ email: ["a", "example.com"].join("@"), name: "Ada" });
+			await db.posts.insert({ authorId: user.id, title: "One" });
+			const rows = await db.posts.findMany({ with: { author: { with: { posts: true } } } });
+			expect(rows[0]?.author?.posts).toHaveLength(1);
 			const error = await errorOf(
-				db.posts.findMany({ with: { author: { with: { posts: true } } } as never }),
+				db.posts.findMany({ with: { author: { with: { posts: { with: { author: true } } } } } as never }),
 			);
 			expect(error.code).toBe("KRF4002");
 		});

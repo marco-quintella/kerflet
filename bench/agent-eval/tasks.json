@@ -1,0 +1,14 @@
+[
+	{
+		"id": "list-posts",
+		"prompt": "Implement listPostsWithAuthors in src/app.ts. It returns all posts ordered by title ascending as { title, authorName }. Do not change src/db.ts or test files. Run the project checks before finishing."
+	},
+	{
+		"id": "delete-user",
+		"prompt": "Implement deleteUser in src/app.ts. It removes the user with the given id and all of that user's posts atomically. Do not change src/db.ts or test files. Run the project checks before finishing."
+	},
+	{
+		"id": "recent-posts",
+		"prompt": "Implement recentPosts and firstPostByAuthor in src/app.ts. recentPosts returns the newest posts by createdAt descending, breaking ties by title ascending. firstPostByAuthor returns the newest post for an author, or null. Do not change src/db.ts or test files. Run the project checks before finishing."
+	}
+]

@@ -118,7 +118,7 @@ describe("docs site build", () => {
 		expect((design.match(/class="toc-links"/g) ?? []).length).toBe(1);
 
 		const failureModes = readSite("docs/failure-modes/index.html");
-		expect((failureModes.match(/class="table-scroll"/g) ?? []).length).toBe(6);
+		expect((failureModes.match(/class="table-scroll"/g) ?? []).length).toBe(7);
 
 		const scope = readSite("docs/scope/index.html");
 		expect((scope.match(/class="task-list"/g) ?? []).length).toBe(12);

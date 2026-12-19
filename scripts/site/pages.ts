@@ -94,7 +94,7 @@ export function renderHomePage(): string {
 	const content = `<main id="main">
     <section class="hero wrap" aria-labelledby="hero-title">
       <div class="hero-copy">
-        <span class="eyebrow">TypeScript ORM · v0.1.0</span>
+        <span class="eyebrow">TypeScript ORM · v0.2.0</span>
         <h1 id="hero-title">Cut to fit<span class="stop">.</span></h1>
         <p class="hero-lede"><strong>The agent-friendly TypeScript ORM.</strong> Schema, types, and migrations that fit, and fail loudly when they don't.</p>
         <div class="hero-actions">
@@ -112,7 +112,8 @@ export function renderHomePage(): string {
         <ul class="hero-meta">
           <li>Node 22.18+ / 24+</li>
           <li>SQLite via node:sqlite</li>
-          <li>Zero runtime dependencies</li>
+          <li>PostgreSQL via optional pg</li>
+          <li>Zero runtime dependencies for SQLite</li>
           <li>MIT</li>
         </ul>
       </div>
@@ -158,7 +159,7 @@ export function renderHomePage(): string {
           <article class="bet">
             <span class="bet-index">03 / REAL REPLAY</span>
             <h3>Drift fails before it ships.</h3>
-            <p><code>kerflet check</code> replays every migration in a real SQLite database. A mismatch names the table, column, and exact command that fixes it.</p>
+            <p><code>kerflet check</code> replays every migration in a real SQLite or PostgreSQL database. A mismatch names the table, column, and exact command that fixes it.</p>
           </article>
         </div>
       </div>
