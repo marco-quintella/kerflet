@@ -139,7 +139,7 @@ Read [docs/llms.txt](docs/llms.txt) first. It lists every public export, the can
 | `formal/tla` | TLA+ model of the client queue and transaction boundary, checked by TLC |
 | `formal/lean` | Lean 4 proofs for identifier, guard, and codec rules, plus shared conformance vectors |
 | `scripts` | Acceptance checks, quickstart and pack smoke, performance probes, formal runners |
-| `bench/agent-eval` | Nine feature tasks, `kerflet` and raw SQL fixtures, protected-file integrity checks, deterministic fixture self-check, protocol and report |
+| `bench/agent-eval` | Ten feature tasks, `kerflet` and raw SQL fixtures, protected-file integrity checks, deterministic fixture self-check, protocol and report |
 | `.cursor/skills/verify-kerflet` | Project skill for driving the CLI as a user |
 | `.cursor/skills/verify-kerflet-formal` | Project skill for the formal checks and their coverage record |
 

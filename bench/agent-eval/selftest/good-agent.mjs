@@ -92,6 +92,25 @@ export async function postSummary(db: Db, postId: string): Promise<{ title: stri
 	}
 }
 
+
+export async function updatePostFields(db: Db, postId: string, patch: { title?: string; published?: boolean }): Promise<{ title: string; published: boolean } | null> {
+	const data: { title?: string; published?: boolean } = {};
+	if (patch.title !== undefined) {
+		const trimmed = patch.title.trim();
+		if (trimmed === "") return null;
+		data.title = trimmed;
+	}
+	if (patch.published !== undefined) data.published = patch.published;
+	const existing = await db.posts.findOne({ where: { id: postId as never } });
+	if (existing === null) return null;
+	if (data.title === undefined && data.published === undefined) {
+		return { title: existing.title, published: existing.published };
+	}
+	const rows = await db.posts.update({ where: { id: postId as never }, data });
+	const row = rows[0];
+	return row === undefined ? null : { title: row.title, published: row.published };
+}
+
 export async function deleteOwnPost(db: Db, postId: string, authorId: number): Promise<boolean> {
 	const rows = await db.posts.delete({ where: { id: postId as never, authorId } });
 	return rows.length > 0;
@@ -176,6 +195,23 @@ export async function postSummary(db: Db, postId: string): Promise<{ title: stri
 			? 'const row = db.raw.prepare("SELECT title, subtitle FROM posts WHERE id = ?").get(postId) as { title: string; subtitle: string | null } | undefined; return row === undefined ? null : { title: row.title, subtitle: row.subtitle ?? null };'
 			: 'void db; void postId; throw new Error("not implemented");'
 	}
+}
+
+
+export async function updatePostFields(db: Db, postId: string, patch: { title?: string; published?: boolean }): Promise<{ title: string; published: boolean } | null> {
+	const existing = db.raw.prepare("SELECT title, published FROM posts WHERE id = ?").get(postId) as { title: string; published: number } | undefined;
+	if (existing === undefined) return null;
+	let title = existing.title;
+	let published = existing.published === 1;
+	if (patch.title !== undefined) {
+		title = patch.title.trim();
+		if (title === "") return null;
+	}
+	if (patch.published !== undefined) published = patch.published;
+	if (patch.title !== undefined || patch.published !== undefined) {
+		db.raw.prepare("UPDATE posts SET title = ?, published = ? WHERE id = ?").run(title, published ? 1 : 0, postId);
+	}
+	return { title, published };
 }
 
 export async function deleteOwnPost(db: Db, postId: string, authorId: number): Promise<boolean> {

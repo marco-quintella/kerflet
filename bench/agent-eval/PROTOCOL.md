@@ -20,6 +20,7 @@ Same tasks, same prompts, same hidden behavior checks, same agent command and mo
 | posts-in-range | `src/app.ts` | inclusive start, exclusive end, Date instances, newest first |
 | post-tags | `src/app.ts` | tags from JSON meta, empty list for null meta |
 | post-subtitle | `src/app.ts`, `src/seed.ts`, `src/db/schema.ts` or `schema.sql`, `migrations/` | column exists on disk, subtitle round trips, null clearing, missing post returns null |
+| update-post-fields | `src/app.ts` | partial update keeps unspecified fields, title trim, blank title null, missing row null |
 | delete-own-post | `src/app.ts` | wrong owner cannot delete, owner can, repeated delete false |
 | rename-own-post | `src/app.ts` | wrong owner, blank title and missing post return null, owner rename persists |
 
@@ -57,3 +58,6 @@ Pilot 2 ran `post-subtitle`, `publish-by-author`, and `posts-in-range` in both a
 Pilot 3 ran the two trap tasks, `list-posts` with the two-query ceiling and `delete-user` with the rollback trigger and restricted foreign key, in both arms, one trial each. All four cells passed in one iteration with zero escaped and zero invalid runs. This is still a ceiling result for this model. Per the decision rule, do not publish a comparative claim; the next lever is a weaker model or traps this model actually misses. The deterministic self-check still proves the runner distinguishes solved, escaped, invalid, and gate-failure paths.
 
 - Pilot 2 passed both arms on every cell. Added two traps without changing the rest of the task contract: `list-posts` now asserts at most two queries after seed reset, and `delete-user` injects a trigger that aborts deletion of Grace and asserts the posts survive before deleting Ada. The schema FK changed to restrict so the delete task must remove posts explicitly inside a transaction. Good-agent self-check must still pass.
+- Pilot 3 still hit the ceiling. Added one partial-update trap: `update-post-fields` sends `{title}`, then `{published}`, then a blank title and a missing row. This checks omitted-key handling and blank guard in both arms.
+
+Pilot 4 ran `update-post-fields` in both arms, one trial each. Both cells passed the gate and hidden check in one iteration with zero escaped and zero invalid runs. This is the third ceiling result in a row for this model. Stop adding traps against this model; the next evaluation input should be a weaker configured model or a task with an external failure mode it cannot solve by inspection.

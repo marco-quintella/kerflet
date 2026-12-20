@@ -42,6 +42,12 @@
 		"allow": ["src/app.ts", "src/seed.ts", "src/db/schema.ts", "migrations/", "schema.sql"]
 	},
 	{
+		"id": "update-post-fields",
+		"slug": "blog-edit",
+		"prompt": "In src/app.ts, implement updatePostFields(db, postId, patch) for partial edits. patch may contain title, published, or both. Only provided fields may change. Trim title; a blank title returns null and changes nothing. Return the post's { title, published } after the update, or null when the post does not exist. Keep the rest of the project working.",
+		"allow": ["src/app.ts"]
+	},
+	{
 		"id": "delete-own-post",
 		"slug": "blog-post-delete",
 		"prompt": "In src/app.ts, implement deleteOwnPost so it deletes a post only when that post belongs to the given author. Return true when it deleted the post and false when the post is missing or owned by someone else. Keep the rest of the project working.",

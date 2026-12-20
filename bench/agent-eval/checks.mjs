@@ -132,6 +132,25 @@ if (task === "list-posts") {
 		subtitle: null,
 	});
 	assert.equal(await app.postSummary(db, randomUUID()), null);
+} else if (task === "update-post-fields") {
+	// partial edits and blank title guard
+	const edited = await app.updatePostFields(db, seeded.second.id, { title: "  Edited  " });
+	assert.deepEqual(edited, { title: "Edited", published: true });
+	const toggled = await app.updatePostFields(db, seeded.second.id, { published: false });
+	assert.deepEqual(toggled, { title: "Edited", published: false });
+	const states = await seedmod.postStates(db);
+	assert.deepEqual(
+		states.filter((state) => state.title === "Edited").map((state) => [state.title, state.published]),
+		[["Edited", false]],
+	);
+	assert.equal(await app.updatePostFields(db, seeded.second.id, { title: "   " }), null);
+	assert.deepEqual(await app.updatePostFields(db, seeded.second.id, { title: "Edited" }), {
+		title: "Edited",
+		published: false,
+	});
+	const fresh = await seedmod.postStates(db);
+	assert.equal(fresh.find((state) => state.title === "Second"), undefined);
+	assert.equal(await app.updatePostFields(db, randomUUID(), { title: "Missing" }), null);
 } else if (task === "delete-own-post") {
 	assert.equal(await app.deleteOwnPost(db, seeded.first.id, seeded.grace.id), false);
 	assert.deepEqual(await seedmod.postTitles(db), ["First", "Second", "Third"]);
