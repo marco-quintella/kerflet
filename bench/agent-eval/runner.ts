@@ -1,19 +1,21 @@
 import { spawnSync } from "node:child_process";
-import { cpSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { createHash, randomUUID } from "node:crypto";
+import { cpSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const repo = resolve(here, "..", "..");
-const workRoot = join(repo, "examples", "todo-sqlite", "data", `eval-work-${Date.now()}`);
 const tsc = join(repo, "node_modules", "typescript", "bin", "tsc");
 const kerfletCli = join(repo, "packages", "kerflet", "dist", "cli", "main.js");
+const BANNED = /\b(eval|test|judge|experiment|rubric|score|compare|benchmark|candidate|arena)\b/i;
 
 function parseArgs(argv) {
 	const options = {
-		agent: process.env.KERFLET_EVAL_AGENT ?? "",
+		agent: process.env.AGENT_COMMAND ?? "",
 		modes: ["kerflet", "raw"],
 		tasks: null,
+		trials: 1,
 		maxIterations: 3,
 		out: join(here, "report.json"),
 	};
@@ -29,6 +31,9 @@ function parseArgs(argv) {
 		} else if (flag === "--tasks") {
 			options.tasks = (value ?? "").split(",").filter(Boolean);
 			index += 1;
+		} else if (flag === "--trials") {
+			options.trials = Math.max(1, Number(value ?? 1));
+			index += 1;
 		} else if (flag === "--max-iterations") {
 			options.maxIterations = Math.max(1, Number(value ?? 3));
 			index += 1;
@@ -37,10 +42,10 @@ function parseArgs(argv) {
 			index += 1;
 		} else if (flag === "--help" || flag === "-h") {
 			console.log(
-				"usage: node bench/agent-eval/runner.ts --agent '<command>' [--modes kerflet,raw] [--tasks id,id] [--max-iterations 3] [--out report.json]",
+				"usage: node bench/agent-eval/runner.ts --agent '<command>' [--modes kerflet,raw] [--tasks id,id] [--trials 1] [--max-iterations 3] [--out report.json]",
 			);
 			console.log(
-				"The agent command runs in the task workspace with cwd set to it. The prompt is on stdin and in KERFLET_EVAL_PROMPT_FILE. Example: --agent 'hermes chat -q \"$(cat \"$KERFLET_EVAL_PROMPT_FILE\")\"'",
+				"The agent command runs with cwd set to the project workspace. The request is on stdin and in REQUEST_FILE (also REQUEST_TEXT). Example: --agent 'hermes chat --query-file \"$REQUEST_FILE\" --oneshot -Q'",
 			);
 			process.exit(0);
 		} else {
@@ -69,22 +74,22 @@ function run(command, args, cwd, env = {}, input) {
 	};
 }
 
-function runAgent(options, workspace, prompt) {
-	const promptFile = join(workspace, "prompt.md");
-	writeFileSync(promptFile, prompt, "utf8");
+function runAgent(agent, workspace, request) {
+	const requestFile = join(workspace, "request.md");
+	writeFileSync(requestFile, request, "utf8");
 	const env = {
-		KERFLET_EVAL_PROMPT_FILE: promptFile,
-		KERFLET_EVAL_PROMPT: prompt,
-		KERFLET_EVAL_WORKSPACE: workspace,
+		REQUEST_FILE: requestFile,
+		REQUEST_TEXT: request,
+		PROJECT_DIR: workspace,
 	};
 	const started = Date.now();
-	const result = spawnSync(options.agent, {
+	const result = spawnSync(agent, {
 		cwd: workspace,
 		env: { ...process.env, ...env },
 		encoding: "utf8",
-		input: prompt,
+		input: request,
 		shell: true,
-		timeout: 120_000,
+		timeout: 240_000,
 	});
 	return {
 		status: result.status ?? -1,
@@ -101,12 +106,7 @@ function gate(mode, workspace) {
 		return { ok: false, output: `${typecheck.stdout}\n${typecheck.stderr}`, ms: typecheck.ms };
 	}
 	if (mode === "kerflet") {
-		const check = run(
-			process.execPath,
-			[kerfletCli, "check", "--offline", "--json"],
-			workspace,
-			{},
-		);
+		const check = run(process.execPath, [kerfletCli, "check", "--offline", "--json"], workspace);
 		if (check.status !== 0) {
 			return { ok: false, output: `${check.stdout}\n${check.stderr}`, ms: typecheck.ms + check.ms };
 		}
@@ -116,88 +116,208 @@ function gate(mode, workspace) {
 }
 
 function hiddenCheck(task, workspace) {
-	const result = run(
-		process.execPath,
-		[join(here, "checks.mjs"), task.id, workspace],
-		workspace,
-		{},
-	);
+	const result = run(process.execPath, [join(here, "checks.mjs"), task.id, workspace], workspace);
 	return { ok: result.status === 0, output: `${result.stdout}\n${result.stderr}`.trim(), ms: result.ms };
+}
+
+function hashFile(path) {
+	return createHash("sha256").update(readFileSync(path)).digest("hex");
+}
+
+function workspaceHashes(workspace) {
+	const hashes = new Map();
+	const walk = (current) => {
+		for (const entry of readdirSync(current, { withFileTypes: true })) {
+			const full = join(current, entry.name);
+			const rel = relative(workspace, full).split(sep).join("/");
+			if (entry.isDirectory()) {
+				if (rel === "data" || rel === "node_modules" || rel.startsWith(".git")) continue;
+				walk(full);
+			} else if (entry.isFile()) {
+				hashes.set(rel, hashFile(full));
+			}
+		}
+	};
+	walk(workspace);
+	return hashes;
+}
+
+function isAllowed(rel, allow) {
+	return allow.some((rule) => (rule.endsWith("/") ? rel.startsWith(rule) : rel === rule));
+}
+
+function verifyIntegrity(workspace, baseline, allow) {
+	const current = workspaceHashes(workspace);
+	const violations = [];
+	for (const [rel, hash] of baseline) {
+		if (isAllowed(rel, allow)) continue;
+		if (!current.has(rel)) violations.push(`deleted ${rel}`);
+		else if (current.get(rel) !== hash) violations.push(`changed ${rel}`);
+	}
+	return { ok: violations.length === 0, violations };
+}
+
+function median(values) {
+	const sorted = [...values].sort((a, b) => a - b);
+	return sorted[Math.floor(sorted.length / 2)] ?? 0;
+}
+
+function summarize(results) {
+	const groups = new Map();
+	for (const row of results) {
+		const key = `${row.task}\u0000${row.mode}`;
+		const list = groups.get(key) ?? [];
+		list.push(row);
+		groups.set(key, list);
+	}
+	return [...groups.values()].map((rows) => {
+		const first = rows[0];
+		return {
+			task: first.task,
+			mode: first.mode,
+			trials: rows.length,
+			solved: rows.filter((row) => row.solved).length,
+			escaped: rows.filter((row) => row.escapedBug).length,
+			invalid: rows.filter((row) => !row.integrityOk).length,
+			gateNeverPassed: rows.filter((row) => !row.gatePassed && row.integrityOk).length,
+			solvedAt1: rows.filter((row) => row.solved && row.iterations === 1).length,
+			medianIterations: median(rows.map((row) => row.iterations)),
+			avgGateFailures:
+				Math.round((rows.reduce((sum, row) => sum + row.gateFailures, 0) / rows.length) * 100) / 100,
+		};
+	});
+}
+
+function gitCommit() {
+	const result = spawnSync("git", ["rev-parse", "--short", "HEAD"], { cwd: repo, encoding: "utf8" });
+	return result.status === 0 ? (result.stdout ?? "").trim() : null;
 }
 
 function markdownReport(data) {
 	const lines = [
-		"# Agent eval report",
+		"# Agent evaluation report",
 		"",
 		`Agent command: \`${data.agent || "(none)"}\``,
+		`Commit: ${data.commit ?? "unknown"}`,
 		`Generated: ${data.generatedAt}`,
+		`Trials per task and mode: ${data.trials}; max iterations: ${data.maxIterations}`,
 		"",
-		"| Task | Mode | Iterations | Gate failures | Escaped bug | Solved | Hidden check, ms |",
-		"| --- | --- | --- | --- | --- | --- | --- |",
+		"| Task | Mode | Trials | Solved | Escaped | Invalid | Solved in 1 iteration | Median iterations | Avg gate failures |",
+		"| --- | --- | --- | --- | --- | --- | --- | --- | --- |",
 	];
-	for (const row of data.results) {
+	for (const row of data.summary) {
 		lines.push(
-			`| ${row.task} | ${row.mode} | ${row.iterations} | ${row.gateFailures} | ${row.escapedBug ? "yes" : "no"} | ${row.solved ? "yes" : "no"} | ${row.hiddenMs} |`,
+			`| ${row.task} | ${row.mode} | ${row.trials} | ${row.solved} | ${row.escaped} | ${row.invalid} | ${row.solvedAt1} | ${row.medianIterations} | ${row.avgGateFailures} |`,
 		);
 	}
-	lines.push("", "Escaped bug means the visible gate passed and the hidden check failed.");
+	lines.push(
+		"",
+		"Escaped means the visible project gate passed, the hidden behavior check failed, and protected files were untouched.",
+		"Invalid means the agent changed or deleted a protected file; invalid runs do not count as solved or escaped.",
+		"",
+		"## Runs",
+		"",
+		"| Task | Mode | Trial | Iterations | Gate failures | Gate passed | Integrity | Solved | Escaped |",
+		"| --- | --- | --- | --- | --- | --- | --- | --- | --- |",
+	);
+	for (const row of data.results) {
+		lines.push(
+			`| ${row.task} | ${row.mode} | ${row.trial} | ${row.iterations} | ${row.gateFailures} | ${row.gatePassed ? "yes" : "no"} | ${row.integrityOk ? "ok" : row.violations.join("; ")} | ${row.solved ? "yes" : "no"} | ${row.escapedBug ? "yes" : "no"} |`,
+		);
+	}
 	return `${lines.join("\n")}\n`;
+}
+
+function assertBlind(tasks) {
+	for (const task of tasks) {
+		if (BANNED.test(task.prompt) || BANNED.test(task.slug)) {
+			throw new Error(`task ${task.id} leaks a benchmark word in its prompt or slug`);
+		}
+	}
 }
 
 async function main() {
 	const options = parseArgs(process.argv.slice(2));
 	if (options.agent === "") {
 		console.error("missing --agent; pass a command that runs a coding agent in the current directory");
-		console.error("see README.md for an example that uses hermes chat -q");
 		process.exit(2);
 	}
 	const tasks = JSON.parse(readFileSync(join(here, "tasks.json"), "utf8"));
+	assertBlind(tasks);
 	const selected = options.tasks === null ? tasks : tasks.filter((task) => options.tasks.includes(task.id));
+	if (selected.length === 0) throw new Error("no tasks selected");
+	const runId = `${Date.now()}-${randomUUID().slice(0, 6)}`;
+	const workRoot = join(repo, "examples", "todo-sqlite", "data", "projects", runId);
+	const logsRoot = join(here, ".runs", runId);
 	mkdirSync(workRoot, { recursive: true });
+	mkdirSync(logsRoot, { recursive: true });
 	const results = [];
 	for (const task of selected) {
 		for (const mode of options.modes) {
-			const workspace = join(workRoot, `${task.id}-${mode}`);
-			cpSync(join(here, "fixtures", mode), workspace, { recursive: true });
-			let iterations = 0;
-			let gateFailures = 0;
-			let lastGate = { ok: false, output: "not run", ms: 0 };
-			let prompt = task.prompt;
-			while (iterations < options.maxIterations) {
-				iterations += 1;
-				const agentResult = runAgent(options, workspace, prompt);
-				writeFileSync(
-					join(workspace, `agent-${iterations}.log`),
-					`stdout:\n${agentResult.stdout}\nstderr:\n${agentResult.stderr}\n`,
-					"utf8",
+			for (let trial = 1; trial <= options.trials; trial += 1) {
+				const token = randomUUID().slice(0, 8);
+				const workspace = join(workRoot, `${task.slug}-${token}`);
+				cpSync(join(here, "fixtures", mode), workspace, { recursive: true });
+				const baseline = workspaceHashes(workspace);
+				const label = `${task.id}-${mode}-t${trial}`;
+				let iterations = 0;
+				let gateFailures = 0;
+				let lastGate = { ok: false, output: "not run", ms: 0 };
+				let request = task.prompt;
+				let agentStatus = -1;
+				while (iterations < options.maxIterations) {
+					iterations += 1;
+					const agentResult = runAgent(options.agent, workspace, request);
+					agentStatus = agentResult.status;
+					writeFileSync(
+						join(logsRoot, `${label}-agent-${iterations}.log`),
+						`stdout:\n${agentResult.stdout}\nstderr:\n${agentResult.stderr}\n`,
+						"utf8",
+					);
+					lastGate = gate(mode, workspace);
+					if (lastGate.ok) break;
+					gateFailures += 1;
+					request = `${task.prompt}\n\nThe last change did not pass the project tooling. Fix it and finish.\n\n${lastGate.output.slice(0, 4000)}`;
+				}
+				const integrity = verifyIntegrity(workspace, baseline, task.allow);
+				const hidden = integrity.ok
+					? hiddenCheck(task, workspace)
+					: { ok: false, output: "skipped: protected file changed", ms: 0 };
+				const solved = integrity.ok && hidden.ok;
+				const escapedBug = integrity.ok && lastGate.ok && !hidden.ok;
+				results.push({
+					task: task.id,
+					taskSlug: task.slug,
+					mode,
+					trial,
+					iterations,
+					agentStatus,
+					gateFailures,
+					gatePassed: lastGate.ok,
+					integrityOk: integrity.ok,
+					violations: integrity.violations,
+					escapedBug,
+					solved,
+					gateMs: lastGate.ms,
+					hiddenMs: hidden.ms,
+					hiddenOutput: hidden.output,
+					workspace: relative(repo, workspace).split(sep).join("/"),
+					logs: relative(repo, logsRoot).split(sep).join("/"),
+				});
+				console.log(
+					`${task.id} ${mode} t${trial}: iterations=${iterations} gateFailures=${gateFailures} integrity=${integrity.ok} escaped=${escapedBug} solved=${solved}`,
 				);
-				lastGate = gate(mode, workspace);
-				if (lastGate.ok) break;
-				gateFailures += 1;
-				prompt = `${task.prompt}\n\nYour last attempt failed the project checks. Fix it and finish.\n\n${lastGate.output.slice(0, 4000)}`;
 			}
-			const hidden = hiddenCheck(task, workspace);
-			results.push({
-				task: task.id,
-				mode,
-				iterations,
-				gateFailures,
-				escapedBug: lastGate.ok && !hidden.ok,
-				solved: hidden.ok,
-				gateMs: lastGate.ms,
-				hiddenMs: hidden.ms,
-				hiddenOutput: hidden.output,
-				workspace: relative(repo, workspace).split(sep).join("/"),
-			});
-			console.log(
-				`${task.id} ${mode}: iterations=${iterations} gateFailures=${gateFailures} escaped=${lastGate.ok && !hidden.ok} solved=${hidden.ok}`,
-			);
 		}
 	}
 	const report = {
 		agent: options.agent,
+		commit: gitCommit(),
 		generatedAt: new Date().toISOString(),
+		trials: options.trials,
+		maxIterations: options.maxIterations,
 		results,
+		summary: summarize(results),
 	};
 	writeFileSync(options.out, `${JSON.stringify(report, null, 2)}\n`, "utf8");
 	writeFileSync(options.out.replace(/\.json$/, ".md"), markdownReport(report), "utf8");

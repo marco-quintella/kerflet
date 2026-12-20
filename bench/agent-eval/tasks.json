@@ -1,14 +1,56 @@
 [
 	{
 		"id": "list-posts",
-		"prompt": "Implement listPostsWithAuthors in src/app.ts. It returns all posts ordered by title ascending as { title, authorName }. Do not change src/db.ts or test files. Run the project checks before finishing."
+		"slug": "blog-feed",
+		"prompt": "In src/app.ts, implement listPostsWithAuthors so it returns every post ordered by title, as { title, authorName }. Keep the rest of the project working.",
+		"allow": ["src/app.ts"]
 	},
 	{
 		"id": "delete-user",
-		"prompt": "Implement deleteUser in src/app.ts. It removes the user with the given id and all of that user's posts atomically. Do not change src/db.ts or test files. Run the project checks before finishing."
+		"slug": "blog-accounts",
+		"prompt": "In src/app.ts, implement deleteUser so removing a user also removes that user's posts in one unit of work. Keep the rest of the project working.",
+		"allow": ["src/app.ts"]
 	},
 	{
 		"id": "recent-posts",
-		"prompt": "Implement recentPosts and firstPostByAuthor in src/app.ts. recentPosts returns the newest posts by createdAt descending, breaking ties by title ascending. firstPostByAuthor returns the newest post for an author, or null. Do not change src/db.ts or test files. Run the project checks before finishing."
+		"slug": "blog-latest",
+		"prompt": "In src/app.ts, implement recentPosts and firstPostByAuthor. recentPosts returns the newest posts first by createdAt, ties broken by title, limited to the requested count, as { title }. firstPostByAuthor returns that author's newest post as { title }, or null. Keep the rest of the project working.",
+		"allow": ["src/app.ts"]
+	},
+	{
+		"id": "publish-by-author",
+		"slug": "blog-publishing",
+		"prompt": "In src/app.ts, implement publishByAuthor so it sets every post by that author to the requested published state and leaves other authors alone. It returns how many posts belong to that author. Keep the rest of the project working.",
+		"allow": ["src/app.ts"]
+	},
+	{
+		"id": "posts-in-range",
+		"slug": "blog-archive",
+		"prompt": "In src/app.ts, implement postsInRange so it returns posts with createdAt at or after from and before to, newest first, as { title, createdAt } with createdAt as a Date. Keep the rest of the project working.",
+		"allow": ["src/app.ts"]
+	},
+	{
+		"id": "post-tags",
+		"slug": "blog-labels",
+		"prompt": "In src/app.ts, implement tagsForPost so it returns the strings stored in meta.tags for a post, or an empty list when the post has no meta or no tags. Keep the rest of the project working.",
+		"allow": ["src/app.ts"]
+	},
+	{
+		"id": "post-subtitle",
+		"slug": "blog-subtitles",
+		"prompt": "Add an optional subtitle to posts and implement setSubtitle and postSummary in src/app.ts. setSubtitle stores the given subtitle or clears it when passed null. postSummary returns { title, subtitle } for a post, or null when the post does not exist. Keep the rest of the project working.",
+		"allow": ["src/app.ts", "src/seed.ts", "src/db/schema.ts", "migrations/", "schema.sql"]
+	},
+	{
+		"id": "delete-own-post",
+		"slug": "blog-post-delete",
+		"prompt": "In src/app.ts, implement deleteOwnPost so it deletes a post only when that post belongs to the given author. Return true when it deleted the post and false when the post is missing or owned by someone else. Keep the rest of the project working.",
+		"allow": ["src/app.ts"]
+	},
+	{
+		"id": "rename-own-post",
+		"slug": "blog-post-rename",
+		"prompt": "In src/app.ts, implement renameOwnPost so it updates a post's title only when the post belongs to the given author. Return the updated title, or null when the post is missing, owned by someone else, or the title is blank after trimming. Keep the rest of the project working.",
+		"allow": ["src/app.ts"]
 	}
 ]

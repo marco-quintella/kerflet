@@ -1,38 +1,49 @@
 # Agent evaluation harness
 
-This directory measures whether the gates stop coding agents' mistakes on real projects.
+This directory measures whether the gates stop coding agent mistakes on real projects. The frozen task set, blind rules, exclusion rule and decision rule live in [PROTOCOL.md](PROTOCOL.md).
 
 ## Method
 
-Each task is a small app with the same `src/db.ts` and `src/app.ts` exports in two fixtures:
+Each task is a small TypeScript blog data layer with the same exports in two fixtures:
 
-- `kerflet` uses `createClient`, typed queries, and `with`.
-- `raw` uses `node:sqlite` directly and hand-written SQL.
+- `kerflet` uses `createClient`, typed queries, `with`, and migrations read by `openDb`.
+- `raw` uses `node:sqlite`, hand-written SQL, and `schema.sql` read by `openDb`.
 
-The runner runs an agent command in a copy of the fixture, then runs the project gate. The kerflet gate is `tsc --noEmit` plus `kerflet check --offline`; the raw gate is `tsc --noEmit`. If the gate fails, the agent gets the gate output and tries again, up to `--max-iterations`. After the loop a hidden check exercises the requested behavior. A hidden failure after a passing gate is an **escaped bug**.
+The runner copies a fixture into a project-shaped workspace named by slug plus a random token, so the candidate does not see the arm name. It runs the agent command, then the project gate. The kerflet gate is `tsc --noEmit` plus `kerflet check --offline`; the raw gate is `tsc --noEmit`. A failed gate feeds its output back into the next iteration, up to `--max-iterations`. After the loop the runner verifies protected-file hashes, then runs a hidden behavior check. A hidden failure after a passing gate, with protected files untouched, is an **escaped bug**. A protected-file change marks the run **invalid**.
+
+The runner rejects prompts or slugs that contain benchmark vocabulary. Prompts are plain feature requests and never mention gates, hidden checks or the comparison.
 
 ## Run
 
-Build first (`pnpm build`). Any agent command works; it runs in the workspace with the prompt on stdin and in `$KERFLET_EVAL_PROMPT_FILE`.
+Build first (`pnpm build`). The command runs with the workspace as cwd and the request on stdin, in `REQUEST_FILE`, and in `REQUEST_TEXT`.
+
+POSIX shell:
 
 ```console
 node bench/agent-eval/runner.ts \
-  --agent 'hermes chat -q "$(cat "$KERFLET_EVAL_PROMPT_FILE")"' \
-  --modes kerflet,raw \
+  --agent 'hermes chat --query-file "$REQUEST_FILE" --oneshot -Q' \
+  --modes kerflet,raw --trials 3 \
   --out bench/agent-eval/report.json
 ```
 
-The runner writes `report.json` and a sibling `report.md`. The work directories live under `examples/todo-sqlite/data/eval-work/` so the `kerflet` workspace link resolves; the runner recreates them on each run.
+Windows cmd:
+
+```console
+node bench/agent-eval/runner.ts --agent "hermes chat --query-file \"%REQUEST_FILE%\" --oneshot -Q" --modes kerflet,raw --trials 3 --out bench/agent-eval/report.json
+```
+
+The runner writes `report.json` and `report.md`. Agent logs go to `bench/agent-eval/.runs/<run>/`, outside the candidate workspace. Working copies live under `examples/todo-sqlite/data/projects/<run>/` so the `kerflet` workspace link resolves.
 
 ## Reading the numbers
 
-- **iterations**: agent invocations until the gate passed or the cap was reached.
-- **gate failures**: invocations whose visible gate failed; the failure was fed back to the next iteration.
-- **escaped bug**: the gate passed but the hidden check failed. This is the number to drive toward zero.
-- **solved**: the hidden check passed.
+- **solved@1**: hidden check passed with one agent invocation and a passing gate.
+- **escaped**: protected files untouched, visible gate passed, hidden check failed. Primary metric.
+- **invalid**: protected file changed or deleted; excluded from solved and escaped, must be rerun.
+- **gate failures**: rounds where the visible gate failed and its output was fed back.
+- **median iterations**: agent invocations until the gate passed or the cap.
 
-A report from a real model run is compared per task and per mode. Do not edit task prompts or hidden checks after a run without recording the change; a benchmark that moves its target is not a benchmark.
+`node scripts/verify-eval.ts` is the deterministic self-check. A correct fake agent solves every cell; a no-op fake agent leaves every cell escaped; a tamper fake agent makes every cell invalid. CI runs it without a model, so a broken runner or fixture fails before a benchmark run.
 
 ## Current baseline
 
-The checked-in `report.json` and `report.md` come from the three starter tasks with the local Hermes agent. All three tasks were solved on the first iteration in both fixtures, with zero gate failures and zero escaped bugs. That is a harness baseline, not a claim that the gates never matter; add harder tasks before drawing comparative conclusions.
+`report.md` is a pilot over three new tasks in both arms, one trial per cell. Both arms solved every cell on the first iteration, with zero gate failures and zero escaped runs. That is a ceiling for this model, not a comparative result. The protocol requires three trials per cell on a fixed model and commit; if both arms stay identical, harden the hidden checks and add missing traps before publishing a comparison. `report.json` carries the per-run fields, including `integrityOk`, `violations`, `agentStatus`, and `escapedBug`.

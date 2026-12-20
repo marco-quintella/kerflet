@@ -1,0 +1,15 @@
+CREATE TABLE "users" (
+	"id" INTEGER PRIMARY KEY AUTOINCREMENT,
+	"email" TEXT NOT NULL UNIQUE,
+	"name" TEXT NOT NULL,
+	"role" TEXT NOT NULL DEFAULT 'member'
+);
+
+CREATE TABLE "posts" (
+	"id" TEXT PRIMARY KEY,
+	"authorId" INTEGER NOT NULL REFERENCES "users" ("id") ON DELETE CASCADE,
+	"title" TEXT NOT NULL,
+	"published" INTEGER NOT NULL DEFAULT 0,
+	"meta" TEXT,
+	"createdAt" INTEGER NOT NULL
+);
