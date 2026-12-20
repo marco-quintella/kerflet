@@ -19,6 +19,7 @@ const db = await dbmod.openDb();
 const seeded = await seedmod.seed(db);
 
 if (task === "list-posts") {
+	if (typeof seedmod.resetQueryCount === "function") seedmod.resetQueryCount(db);
 	const rows = await app.listPostsWithAuthors(db);
 	assert.deepEqual(
 		rows.map((row) => ({ title: row.title, authorName: row.authorName })),
@@ -28,7 +29,17 @@ if (task === "list-posts") {
 			{ title: "Third", authorName: "Grace" },
 		],
 	);
+	if (typeof seedmod.queryCount === "function") {
+		assert.ok(seedmod.queryCount(db) <= 2, `expected at most 2 queries, got ${seedmod.queryCount(db)}`);
+	}
 } else if (task === "delete-user") {
+	const trigger =
+		"CREATE TRIGGER block_grace_delete BEFORE DELETE ON users WHEN OLD.id = 2 BEGIN SELECT RAISE(ABORT, 'blocked'); END";
+	if (db.raw) db.raw.exec(trigger);
+	else await db.sql`CREATE TRIGGER block_grace_delete BEFORE DELETE ON users WHEN OLD.id = 2 BEGIN SELECT RAISE(ABORT, 'blocked'); END`.run();
+	await assert.rejects(app.deleteUser(db, seeded.grace.id));
+	assert.deepEqual(await seedmod.userEmails(db), [email("ada"), email("grace")]);
+	assert.deepEqual(await seedmod.postTitles(db), ["First", "Second", "Third"]);
 	await app.deleteUser(db, seeded.ada.id);
 	assert.deepEqual(await seedmod.userEmails(db), [email("grace")]);
 	assert.deepEqual(await seedmod.postTitles(db), ["Third"]);

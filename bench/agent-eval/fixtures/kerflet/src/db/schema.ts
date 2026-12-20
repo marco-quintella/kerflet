@@ -23,7 +23,7 @@ export const users = table("users", {
 
 export const posts = table("posts", {
 	id: id.uuid(),
-	authorId: integer().references("users", { onDelete: "cascade" }),
+	authorId: integer().references("users", { onDelete: "restrict" }),
 	title: text(),
 	published: boolean().default(false),
 	meta: json(parsePostMeta).nullable(),
