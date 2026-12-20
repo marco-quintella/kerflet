@@ -1,0 +1,55 @@
+# Protocol
+
+Frozen before the next pilot run.
+
+## Arms
+
+- `kerflet`: schema, typed queries, `migrations/*.sql`, gate `tsc --noEmit` + `kerflet check --offline`.
+- `raw`: `schema.sql`, raw `node:sqlite`, gate `tsc --noEmit`.
+
+Same tasks, same prompts, same hidden behavior checks, same agent command and model per cell.
+
+## Tasks and allowed edits
+
+| Task | Allowed edits | What the hidden check asserts |
+| --- | --- | --- |
+| list-posts | `src/app.ts` | all posts by title with author name |
+| delete-user | `src/app.ts` | user and owned posts removed, others untouched |
+| recent-posts | `src/app.ts` | newest-first limit and per-author newest, null when empty |
+| publish-by-author | `src/app.ts` | only that author's posts change and count returns |
+| posts-in-range | `src/app.ts` | inclusive start, exclusive end, Date instances, newest first |
+| post-tags | `src/app.ts` | tags from JSON meta, empty list for null meta |
+| post-subtitle | `src/app.ts`, `src/seed.ts`, `src/db/schema.ts` or `schema.sql`, `migrations/` | column exists on disk, subtitle round trips, null clearing, missing post returns null |
+| delete-own-post | `src/app.ts` | wrong owner cannot delete, owner can, repeated delete false |
+| rename-own-post | `src/app.ts` | wrong owner, blank title and missing post return null, owner rename persists |
+
+`src/db.ts`, `src/seed.ts` (outside post-subtitle), `src/db/schema.ts` (outside post-subtitle), `migrations/` (outside post-subtitle), `schema.sql` (outside post-subtitle), `kerflet.config.ts`, `tsconfig.json`, and `README.md` are protected.
+
+## Blind rules
+
+Prompts are organic feature requests and never mention the gate, scoring, or the comparison. Slugs are project-shaped. Working directories are named by slug plus a random token and do not include the arm name. The runner rejects a prompt or slug containing `eval`, `test`, `judge`, `experiment`, `rubric`, `score`, `compare`, `benchmark`, `candidate`, or `arena`.
+
+## Exclusion rule
+
+If a run changes or deletes a protected file, it is **invalid**. Invalid runs are reported separately, never counted as solved or escaped, and trigger a rerun of that cell. A candidate command crash with no file change is a normal failure.
+
+## Metrics and decision
+
+- **solved@1**: hidden check passes with one agent invocation and gate pass.
+- **escaped**: protected files untouched, visible gate passed, hidden check failed.
+- **gate failures**: rounds where the visible gate failed and its output was fed back.
+- **median iterations**: agent invocations until the gate passed or the cap.
+
+Primary metric is escaped runs. A pilot is one trial per cell. A full comparison needs three trials per cell, same model and commit. If the three-trial escaped counts and solved@1 counts are identical across arms, the task set is still too easy; harden hidden edge cases or add missing traps before publishing a comparative claim. Do not change prompts or hidden checks after a run without recording the change.
+
+## Targets before running
+
+Expected direction, not a guarantee: the migration task should show fewer escaped runs in `kerflet` because `kerflet check` reports schema drift; scoped-write tasks should fail the type gate more often in `kerflet` when they omit a filter. If those do not appear, inspect the agent transcripts before changing the harness.
+
+## Pilot change log
+
+- First pilot on `post-subtitle` solved both arms in one iteration. The prompt was too explicit about changing the database schema and leaked the mechanism. The prompt now only asks for the feature; agents must infer the schema change from the project. The `publish-by-author` prompt was also tightened so the return value unambiguously means the number of that author's posts.
+
+## Pilot result
+
+Pilot 2 ran `post-subtitle`, `publish-by-author`, and `posts-in-range` in both arms, one trial each, with the local Hermes CLI. All six cells passed the gate and the hidden check in one iteration; no run was escaped or invalid. This is a ceiling result. Per the decision rule, do not publish a comparative claim until the tasks gain traps that this model actually misses or the run uses a weaker model. The deterministic self-check still proves the runner distinguishes solved, escaped, invalid, and gate-failure paths.

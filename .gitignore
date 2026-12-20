@@ -18,3 +18,4 @@ formal/tla/.tools/
 formal/lean/.lake/
 tests/.tmp-types-*
 site/dist/
+bench/agent-eval/.runs/

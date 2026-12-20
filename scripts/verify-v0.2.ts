@@ -57,10 +57,21 @@ for (const path of [
 	"packages/kerflet/src/cli/commands/init.ts",
 	"bench/agent-eval/runner.ts",
 	"bench/agent-eval/checks.mjs",
+	"bench/agent-eval/PROTOCOL.md",
+	"bench/agent-eval/selftest/good-agent.mjs",
+	"bench/agent-eval/selftest/lazy-agent.mjs",
+	"bench/agent-eval/selftest/tamper-agent.mjs",
 	"bench/agent-eval/report.md",
 ]) {
 	check(`file exists ${path}`, existsSync(join(ROOT, path)), "missing");
 }
+
+const evalTasks = JSON.parse(read("bench/agent-eval/tasks.json")) as Array<{ id: string; allow: string[] }>;
+check(
+	"agent-eval has nine tasks with explicit allowed edits",
+	evalTasks.length === 9 && evalTasks.every((task) => Array.isArray(task.allow) && task.allow.length > 0),
+	`tasks=${evalTasks.length}`,
+);
 
 const llms = read("docs/llms.txt");
 check(
