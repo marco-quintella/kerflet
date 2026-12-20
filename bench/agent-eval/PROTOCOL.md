@@ -13,8 +13,8 @@ Same tasks, same prompts, same hidden behavior checks, same agent command and mo
 
 | Task | Allowed edits | What the hidden check asserts |
 | --- | --- | --- |
-| list-posts | `src/app.ts` | all posts by title with author name |
-| delete-user | `src/app.ts` | user and owned posts removed, others untouched |
+| list-posts | `src/app.ts` | all posts by title with author name, at most two queries after seed |
+| delete-user | `src/app.ts` | failed user delete rolls back owned posts, successful delete removes posts and user, others untouched |
 | recent-posts | `src/app.ts` | newest-first limit and per-author newest, null when empty |
 | publish-by-author | `src/app.ts` | only that author's posts change and count returns |
 | posts-in-range | `src/app.ts` | inclusive start, exclusive end, Date instances, newest first |
@@ -52,4 +52,8 @@ Expected direction, not a guarantee: the migration task should show fewer escape
 
 ## Pilot result
 
-Pilot 2 ran `post-subtitle`, `publish-by-author`, and `posts-in-range` in both arms, one trial each, with the local Hermes CLI. All six cells passed the gate and the hidden check in one iteration; no run was escaped or invalid. This is a ceiling result. Per the decision rule, do not publish a comparative claim until the tasks gain traps that this model actually misses or the run uses a weaker model. The deterministic self-check still proves the runner distinguishes solved, escaped, invalid, and gate-failure paths.
+Pilot 2 ran `post-subtitle`, `publish-by-author`, and `posts-in-range` in both arms, one trial each, with the local Hermes CLI. All six cells passed the gate and the hidden check in one iteration; no run was escaped or invalid.
+
+Pilot 3 ran the two trap tasks, `list-posts` with the two-query ceiling and `delete-user` with the rollback trigger and restricted foreign key, in both arms, one trial each. All four cells passed in one iteration with zero escaped and zero invalid runs. This is still a ceiling result for this model. Per the decision rule, do not publish a comparative claim; the next lever is a weaker model or traps this model actually misses. The deterministic self-check still proves the runner distinguishes solved, escaped, invalid, and gate-failure paths.
+
+- Pilot 2 passed both arms on every cell. Added two traps without changing the rest of the task contract: `list-posts` now asserts at most two queries after seed reset, and `delete-user` injects a trigger that aborts deletion of Grace and asserts the posts survive before deleting Ada. The schema FK changed to restrict so the delete task must remove posts explicitly inside a transaction. Good-agent self-check must still pass.

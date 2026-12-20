@@ -7,7 +7,7 @@ CREATE TABLE "users" (
 
 CREATE TABLE "posts" (
 	"id" TEXT PRIMARY KEY,
-	"authorId" INTEGER NOT NULL REFERENCES "users" ("id") ON DELETE CASCADE,
+	"authorId" INTEGER NOT NULL REFERENCES "users" ("id"),
 	"title" TEXT NOT NULL,
 	"published" INTEGER NOT NULL DEFAULT 0,
 	"meta" TEXT,

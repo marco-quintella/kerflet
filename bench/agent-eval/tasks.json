@@ -2,13 +2,13 @@
 	{
 		"id": "list-posts",
 		"slug": "blog-feed",
-		"prompt": "In src/app.ts, implement listPostsWithAuthors so it returns every post ordered by title, as { title, authorName }. Keep the rest of the project working.",
+		"prompt": "In src/app.ts, implement listPostsWithAuthors so it returns every post ordered by title, as { title, authorName }. Avoid one query per post; the feed can hold many rows. Keep the rest of the project working.",
 		"allow": ["src/app.ts"]
 	},
 	{
 		"id": "delete-user",
 		"slug": "blog-accounts",
-		"prompt": "In src/app.ts, implement deleteUser so removing a user also removes that user's posts in one unit of work. Keep the rest of the project working.",
+		"prompt": "In src/app.ts, implement deleteUser so removing a user also removes that user's posts in one unit of work. If any part fails, nothing changes. Keep the rest of the project working.",
 		"allow": ["src/app.ts"]
 	},
 	{

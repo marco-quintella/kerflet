@@ -11,7 +11,7 @@ if (subtitleTask) {
 		const schemaPath = "src/db/schema.ts";
 		let schema = readFileSync(schemaPath, "utf8");
 		if (!schema.includes("subtitle:")) {
-			schema = schema.replace('\ttitle: text(),\n', '\ttitle: text(),\n\tsubtitle: text().nullable(),\n');
+			schema = schema.replace(/\ttitle: text\(\),\r?\n/, '\ttitle: text(),\n\tsubtitle: text().nullable(),\n');
 			writeFileSync(schemaPath, schema, "utf8");
 		}
 		writeFileSync(
@@ -22,7 +22,7 @@ if (subtitleTask) {
 	} else {
 		let schema = readFileSync("schema.sql", "utf8");
 		if (!schema.includes('"subtitle"')) {
-			schema = schema.replace('\t"title" TEXT NOT NULL,\n', '\t"title" TEXT NOT NULL,\n\t"subtitle" TEXT,\n');
+			schema = schema.replace(/\t"title" TEXT NOT NULL,\r?\n/, '\t"title" TEXT NOT NULL,\n\t"subtitle" TEXT,\n');
 			writeFileSync("schema.sql", schema, "utf8");
 		}
 	}
