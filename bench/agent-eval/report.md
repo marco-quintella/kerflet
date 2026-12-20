@@ -26,3 +26,5 @@ Invalid means the agent changed or deleted a protected file; invalid runs do not
 | delete-user | raw | 1 | 1 | 0 | yes | ok | yes | no |
 
 Trap pilot finding: both arms solved every cell in one iteration with zero gate failures and zero escaped runs. The query-count and rollback traps did not move this model. Keep the ceiling verdict and do not publish a comparison from these numbers.
+
+A later trap pilot for `update-post-fields` also solved both arms in one iteration with zero escaped and zero invalid runs. See PROTOCOL.md for all four pilots.

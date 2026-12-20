@@ -65,3 +65,11 @@ export async function renameOwnPost(
 ): Promise<string | null> {
 	throw new Error("not implemented");
 }
+
+export async function updatePostFields(
+	_db: Db,
+	_postId: string,
+	_patch: { title?: string; published?: boolean },
+): Promise<{ title: string; published: boolean } | null> {
+	throw new Error("not implemented");
+}

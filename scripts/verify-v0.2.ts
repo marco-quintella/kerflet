@@ -68,8 +68,8 @@ for (const path of [
 
 const evalTasks = JSON.parse(read("bench/agent-eval/tasks.json")) as Array<{ id: string; allow: string[] }>;
 check(
-	"agent-eval has nine tasks with explicit allowed edits",
-	evalTasks.length === 9 && evalTasks.every((task) => Array.isArray(task.allow) && task.allow.length > 0),
+	"agent-eval has ten tasks with explicit allowed edits",
+	evalTasks.length === 10 && evalTasks.every((task) => Array.isArray(task.allow) && task.allow.length > 0),
 	`tasks=${evalTasks.length}`,
 );
 
