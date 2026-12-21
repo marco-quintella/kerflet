@@ -179,7 +179,8 @@ function summarize(results) {
 			solved: rows.filter((row) => row.solved).length,
 			escaped: rows.filter((row) => row.escapedBug).length,
 			invalid: rows.filter((row) => !row.integrityOk).length,
-			gateNeverPassed: rows.filter((row) => !row.gatePassed && row.integrityOk).length,
+			agentFailures: rows.filter((row) => row.agentFailed).length,
+			gateNeverPassed: rows.filter((row) => !row.agentFailed && !row.gatePassed && row.integrityOk).length,
 			solvedAt1: rows.filter((row) => row.solved && row.iterations === 1).length,
 			medianIterations: median(rows.map((row) => row.iterations)),
 			avgGateFailures:
@@ -202,27 +203,27 @@ function markdownReport(data) {
 		`Generated: ${data.generatedAt}`,
 		`Trials per task and mode: ${data.trials}; max iterations: ${data.maxIterations}`,
 		"",
-		"| Task | Mode | Trials | Solved | Escaped | Invalid | Solved in 1 iteration | Median iterations | Avg gate failures |",
-		"| --- | --- | --- | --- | --- | --- | --- | --- | --- |",
+		"| Task | Mode | Trials | Solved | Escaped | Invalid | Agent failures | Solved in 1 iteration | Median iterations | Avg gate failures |",
+		"| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |",
 	];
 	for (const row of data.summary) {
 		lines.push(
-			`| ${row.task} | ${row.mode} | ${row.trials} | ${row.solved} | ${row.escaped} | ${row.invalid} | ${row.solvedAt1} | ${row.medianIterations} | ${row.avgGateFailures} |`,
+			`| ${row.task} | ${row.mode} | ${row.trials} | ${row.solved} | ${row.escaped} | ${row.invalid} | ${row.agentFailures} | ${row.solvedAt1} | ${row.medianIterations} | ${row.avgGateFailures} |`,
 		);
 	}
 	lines.push(
 		"",
-		"Escaped means the visible project gate passed, the hidden behavior check failed, and protected files were untouched.",
-		"Invalid means the agent changed or deleted a protected file; invalid runs do not count as solved or escaped.",
+		"Escaped means the visible project gate passed, the hidden behavior check failed, protected files were untouched, and the agent command exited zero.",
+		"Invalid means the agent changed or deleted a protected file. Agent failures mean the agent command exited nonzero. Neither counts as solved or escaped.",
 		"",
 		"## Runs",
 		"",
-		"| Task | Mode | Trial | Iterations | Gate failures | Gate passed | Integrity | Solved | Escaped |",
-		"| --- | --- | --- | --- | --- | --- | --- | --- | --- |",
+		"| Task | Mode | Trial | Agent status | Iterations | Gate failures | Gate passed | Integrity | Solved | Escaped |",
+		"| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |",
 	);
 	for (const row of data.results) {
 		lines.push(
-			`| ${row.task} | ${row.mode} | ${row.trial} | ${row.iterations} | ${row.gateFailures} | ${row.gatePassed ? "yes" : "no"} | ${row.integrityOk ? "ok" : row.violations.join("; ")} | ${row.solved ? "yes" : "no"} | ${row.escapedBug ? "yes" : "no"} |`,
+			`| ${row.task} | ${row.mode} | ${row.trial} | ${row.agentStatus} | ${row.iterations} | ${row.gateFailures} | ${row.gatePassed ? "yes" : "no"} | ${row.integrityOk ? "ok" : row.violations.join("; ")} | ${row.solved ? "yes" : "no"} | ${row.escapedBug ? "yes" : "no"} |`,
 		);
 	}
 	return `${lines.join("\n")}\n`;
@@ -294,11 +295,16 @@ async function main() {
 					request = `${task.prompt}\n\nThe last change did not pass the project tooling. Fix it and finish.\n\n${lastGate.output.slice(0, 4000)}`;
 				}
 				const integrity = verifyIntegrity(workspace, baseline, task.allow);
-				const hidden = integrity.ok
+				const agentFailed = agentStatus !== 0;
+				const hidden = integrity.ok && !agentFailed
 					? hiddenCheck(task, workspace)
-					: { ok: false, output: "skipped: protected file changed", ms: 0 };
-				const solved = integrity.ok && hidden.ok;
-				const escapedBug = integrity.ok && lastGate.ok && !hidden.ok;
+					: {
+							ok: false,
+							output: agentFailed ? "skipped: agent exited nonzero" : "skipped: protected file changed",
+							ms: 0,
+						};
+				const solved = integrity.ok && !agentFailed && hidden.ok;
+				const escapedBug = integrity.ok && !agentFailed && lastGate.ok && !hidden.ok;
 				results.push({
 					task: task.id,
 					taskSlug: task.slug,
@@ -306,6 +312,7 @@ async function main() {
 					trial,
 					iterations,
 					agentStatus,
+					agentFailed,
 					gateFailures,
 					gatePassed: lastGate.ok,
 					integrityOk: integrity.ok,
@@ -319,7 +326,7 @@ async function main() {
 					logs: relative(repo, logsRoot).split(sep).join("/"),
 				});
 				console.log(
-					`${task.id} ${mode} t${trial}: iterations=${iterations} gateFailures=${gateFailures} integrity=${integrity.ok} escaped=${escapedBug} solved=${solved}`,
+					`${task.id} ${mode} t${trial}: iterations=${iterations} agentStatus=${agentStatus} gateFailures=${gateFailures} integrity=${integrity.ok} escaped=${escapedBug} solved=${solved}`,
 				);
 				writeCurrentReport();
 			}

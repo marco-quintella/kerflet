@@ -32,7 +32,7 @@ Prompts are organic feature requests and never mention the gate, scoring, or the
 
 ## Exclusion rule
 
-If a run changes or deletes a protected file, it is **invalid**. Invalid runs are reported separately, never counted as solved or escaped, and trigger a rerun of that cell. A candidate command crash with no file change is a normal failure.
+If a run changes or deletes a protected file, it is **invalid**. If the agent command exits nonzero, the run is an **agent failure** (for example a provider rejection or crash before editing). Invalid and agent-failure runs are reported separately, never counted as solved or escaped, and trigger a rerun of that cell.
 
 ## Metrics and decision
 
@@ -63,3 +63,7 @@ Pilot 3 ran the two trap tasks, `list-posts` with the two-query ceiling and `del
 Pilot 4 ran `update-post-fields` in both arms, one trial each. Both cells passed the gate and hidden check in one iteration with zero escaped and zero invalid runs. This is the third ceiling result in a row for this model. Stop adding traps against this model; the next evaluation input should be a weaker configured model or a task with an external failure mode it cannot solve by inspection.
 
 Pilot 5 moved to `claude-haiku-5-5` through OpenCode Go on `post-subtitle`, both arms, one trial each. Both cells solved in one iteration with zero escaped and zero invalid runs (`report-haiku.md`). An exploratory haiku run across three tasks was cut off by the command timeout after five solved cells; the runner now writes its report after every completed cell so a timeout leaves usable partial results.
+
+Pilot 6 ran `qwen3.8-flash` through OpenCode Go on `post-subtitle`, both arms, one trial each. Both cells solved in one iteration with zero escaped and zero invalid runs (`report-qwen.md`).
+
+Attempted `kimi-k2.6` and `deepseek-v4-flash` runs were rejected by OpenCode Go as not included in the plan. They exposed a harness bug: the old runner counted a provider error as an escaped run because the starter stubs passed the gate. The runner now records `agentFailed` and excludes nonzero-exit runs from solved and escaped counts; the self-check includes a failing agent that must be excluded.

@@ -1,0 +1,73 @@
+{
+  "agent": "hermes chat --query-file \"%REQUEST_FILE%\" --oneshot --yolo --ignore-rules --max-turns 14 --run-budget 90 -m qwen3.8-flash --provider opencode-go -Q",
+  "commit": "a7c6f99",
+  "generatedAt": "2026-12-21T13:55:03.344Z",
+  "trials": 1,
+  "maxIterations": 2,
+  "results": [
+    {
+      "task": "post-subtitle",
+      "taskSlug": "blog-subtitles",
+      "mode": "kerflet",
+      "trial": 1,
+      "iterations": 1,
+      "agentStatus": 0,
+      "gateFailures": 0,
+      "gatePassed": true,
+      "integrityOk": true,
+      "violations": [],
+      "escapedBug": false,
+      "solved": true,
+      "gateMs": 1411,
+      "hiddenMs": 256,
+      "hiddenOutput": "done post-subtitle",
+      "workspace": "examples/todo-sqlite/data/projects/1797861067461-2e3eaa/blog-subtitles-25b7147c",
+      "logs": "bench/agent-eval/.runs/1797861067461-2e3eaa"
+    },
+    {
+      "task": "post-subtitle",
+      "taskSlug": "blog-subtitles",
+      "mode": "raw",
+      "trial": 1,
+      "iterations": 1,
+      "agentStatus": 0,
+      "gateFailures": 0,
+      "gatePassed": true,
+      "integrityOk": true,
+      "violations": [],
+      "escapedBug": false,
+      "solved": true,
+      "gateMs": 962,
+      "hiddenMs": 192,
+      "hiddenOutput": "done post-subtitle",
+      "workspace": "examples/todo-sqlite/data/projects/1797861067461-2e3eaa/blog-subtitles-6a46fdaf",
+      "logs": "bench/agent-eval/.runs/1797861067461-2e3eaa"
+    }
+  ],
+  "summary": [
+    {
+      "task": "post-subtitle",
+      "mode": "kerflet",
+      "trials": 1,
+      "solved": 1,
+      "escaped": 0,
+      "invalid": 0,
+      "gateNeverPassed": 0,
+      "solvedAt1": 1,
+      "medianIterations": 1,
+      "avgGateFailures": 0
+    },
+    {
+      "task": "post-subtitle",
+      "mode": "raw",
+      "trials": 1,
+      "solved": 1,
+      "escaped": 0,
+      "invalid": 0,
+      "gateNeverPassed": 0,
+      "solvedAt1": 1,
+      "medianIterations": 1,
+      "avgGateFailures": 0
+    }
+  ]
+}
