@@ -4,7 +4,7 @@ import { beginSql, type Dialect, type Driver } from "../driver.ts";
 import { fail } from "../errors.ts";
 import { openPostgresDriver } from "../postgres/driver.ts";
 import { buildCondition, buildOrderBy, compilePlan, validatePaging } from "../query/compile.ts";
-import type { Condition, InsertManyPlan, SelectPlan } from "../query/plan.ts";
+import type { Condition, CountPlan, InsertManyPlan, SelectPlan } from "../query/plan.ts";
 import type { Schema } from "../schema/define.ts";
 import type { ForeignKeyModel, SchemaModel, TableModel } from "../schema/model.ts";
 import { openSqliteDriver } from "../sqlite/driver.ts";
@@ -375,6 +375,22 @@ function buildTableApi(
 				const compiled = compile({ kind: "delete", table: table.name, where });
 				const returned = await runtime.driver.all(compiled.sql, compiled.params);
 				return returned.map((raw) => parseRow(table, raw, dialect));
+			});
+		},
+		async count(args: Record<string, unknown> = {}): Promise<number> {
+			return run(mode, async () => {
+				if (args === null || typeof args !== "object" || Array.isArray(args)) {
+					throw fail("KRF4001", { detail: [`table ${table.name}`, "count takes an argument object"] });
+				}
+				const where = args.where === undefined ? undefined : buildCondition(table, args.where);
+				const plan: CountPlan = {
+					kind: "count",
+					table: table.name,
+					...(where !== undefined ? { where } : {}),
+				};
+				const compiled = compile(plan);
+				const row = await runtime.driver.get(compiled.sql, compiled.params);
+				return Number(row?.count ?? 0);
 			});
 		},
 	};

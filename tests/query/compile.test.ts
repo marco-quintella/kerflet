@@ -3,6 +3,7 @@ import { KerfletError } from "../../packages/kerflet/src/errors.ts";
 import {
 	buildCondition,
 	buildOrderBy,
+	compilePostgres,
 	compileSqlite,
 	hasAnyCondition,
 	quoteIdent,
@@ -79,6 +80,19 @@ describe("sql compiler", () => {
 			'SELECT "id", "email", "name", "role", "createdAt" FROM "users" WHERE ("email" = ? AND "role" IN (?)) ORDER BY "createdAt" DESC, "id" ASC LIMIT ? OFFSET ?',
 		);
 		expect(compiled.params).toEqual(["a@example.com", "admin", 10, 5]);
+	});
+
+	it("compiles count for sqlite and postgres", () => {
+		const all = compileSqlite({ kind: "count", table: "users" }, model);
+		expect(all.sql).toBe('SELECT COUNT(*) AS "count" FROM "users"');
+		expect(all.params).toEqual([]);
+
+		const filtered = compilePostgres(
+			{ kind: "count", table: "users", where: buildCondition(users, { role: "admin" }) },
+			model,
+		);
+		expect(filtered.sql).toBe('SELECT COUNT(*) AS "count" FROM "users" WHERE "role" = $1');
+		expect(filtered.params).toEqual(["admin"]);
 	});
 
 	it("keeps hostile values out of the SQL text (F12)", () => {

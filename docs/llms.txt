@@ -46,7 +46,9 @@ For PostgreSQL pass dialect: "postgres" and a postgres:// URL as database. Insta
 - db.<table>.insertMany(values)
 - db.<table>.update({ where, data })
 - db.<table>.delete({ where })
+- db.<table>.count({ where? }) returns a Promise<number>. Omit where to count every row.
 - db.<table>.findMany({ where: { authorId, title: { like: "%a%" } }, orderBy: [{ createdAt: "desc" }, { id: "asc" }], limit: 20, offset: 0, with: { author: true } })
+- const publishedCount = await db.posts.count({ where: { published: true } });
 - where: column equality, null on nullable columns, { in: [...] }, { notIn: [...] }, { like: "pattern" } on text, { gt | gte | lt | lte } on integer, real and timestamp, and { or: [where, ...] }. Top-level keys are ANDed.
 - orderBy: array of single-key objects { column: "asc" | "desc" }.
 - db.transaction(async (tx) => result) runs BEGIN IMMEDIATE on SQLite or BEGIN on PostgreSQL, commits on resolve, rolls back on throw. Nested transaction: KRF4003.

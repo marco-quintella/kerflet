@@ -15,6 +15,17 @@ type _views = Expect<Equal<InferSelect<typeof posts>["views"], number>>;
 
 async function main(): Promise<void> {
 	const user = await db.users.findOne({ where: { id: 1 } });
+	const allUsers: number = await db.users.count();
+	const admins: number = await db.users.count({ where: { role: "admin" } });
+	const publishedPosts: number = await db.posts.count({ where: { published: true } });
+	void allUsers;
+	void admins;
+	void publishedPosts;
+
+	// F02 count filters only on columns of the table
+	// @ts-expect-error
+	await db.users.count({ where: { nope: 1 } });
+
 	if (user !== null) {
 		const email: string = user.email;
 		const bio: string | null = user.bio;

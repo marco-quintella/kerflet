@@ -227,6 +227,7 @@ const db = createClient({ schema, database: process.env.DATABASE_PATH ?? './data
 | `db.users.insertMany([...])` | `Promise<User[]>`, one statement in one transaction |
 | `db.users.update({ where, data })` | `Promise<User[]>`, the updated rows |
 | `db.users.delete({ where })` | `Promise<User[]>`, the deleted rows |
+| `db.users.count({ where? })` | `Promise<number>`, all rows when `where` is omitted |
 | `db.transaction(async (tx) => result)` | `Promise<typeof result>` |
 | `db.sql\`...\`.all()` / `.get()` / `.run()` | `Promise<unknown[]>`, `Promise<unknown>`, `Promise<{ changes: number }>` |
 | `db.close()` | `Promise<void>` |
@@ -360,7 +361,7 @@ error  KRF3006  database differs from schema
 | Nested `with` beyond two levels | Later | v0.2 loads up to two relation levels; a third level is rejected. |
 | Nested transactions and savepoints | v0.2 | `KRF4003` points at restructuring the unit. |
 | Natural and composite primary keys | Later | One `id` column per table keeps ids, relations, and types simple. |
-| `select` narrowing, aggregates, `groupBy` | Later | Not needed to prove the thesis. |
+| `select` narrowing, `sum`/`avg`, `groupBy` | Later | `db.<table>.count({ where? })` is available for row counts. These remain later and are not needed to prove the thesis. |
 | Postgres driver | Shipped in v0.2 | App-installed `pg`, same typed surface, migrations, introspection, check and CLI. |
 | `kerflet init` scaffolding | Shipped in v0.2 | Creates config, schema, first migration and validates for SQLite or PostgreSQL. |
 | Agent evaluation harness | v0.2 | Task runner and report live in `bench/agent-eval`. |

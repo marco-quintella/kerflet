@@ -47,7 +47,13 @@ export type DeletePlan = {
 	readonly where: Condition;
 };
 
-export type QueryPlan = SelectPlan | InsertPlan | InsertManyPlan | UpdatePlan | DeletePlan;
+export type CountPlan = {
+	readonly kind: "count";
+	readonly table: string;
+	readonly where?: Condition;
+};
+
+export type QueryPlan = SelectPlan | InsertPlan | InsertManyPlan | UpdatePlan | DeletePlan | CountPlan;
 
 export interface CompiledSql {
 	readonly sql: string;

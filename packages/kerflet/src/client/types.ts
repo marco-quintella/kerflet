@@ -36,6 +36,7 @@ export interface TableApi<TD, TBL> {
 	insertMany(values: readonly InferInsert<TD>[]): Promise<InferSelect<TD>[]>;
 	update(args: { readonly where: Where<TD>; readonly data: UpdateData<TD> }): Promise<InferSelect<TD>[]>;
 	delete(args: { readonly where: Where<TD> }): Promise<InferSelect<TD>[]>;
+	count(args?: { readonly where?: Where<TD> }): Promise<number>;
 }
 
 export type QueryClient<S extends Schema<any>> = {

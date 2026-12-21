@@ -148,6 +148,9 @@ describe("postgres parity", () => {
 			expect(typeof user.id).toBe("number");
 			expect(user.role).toBe("member");
 			expect(user.createdAt).toBeInstanceOf(Date);
+			expect(await db.users.count()).toBe(1);
+			expect(await db.users.count({ where: { role: "member" } })).toBe(1);
+			expect(await db.users.count({ where: { role: "admin" } })).toBe(0);
 			const post = await db.posts.insert({
 				authorId: user.id,
 				title: "First",

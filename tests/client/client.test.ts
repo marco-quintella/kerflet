@@ -128,6 +128,28 @@ describe("client runtime", () => {
 		});
 	});
 
+	it("counts all rows, filtered rows and rows in a transaction", async () => {
+		await withClient(async ({ db }) => {
+			const { adaId } = await seed(db);
+			expect(await db.posts.count()).toBe(3);
+			expect(await db.users.count()).toBe(2);
+			expect(await db.posts.count({ where: { authorId: adaId } })).toBe(2);
+			expect(await db.posts.count({ where: { published: true } })).toBe(1);
+			expect(await db.posts.count({ where: { authorId: 999 } })).toBe(0);
+
+			await rejectsWithCode(db.users.count({ where: {} as never }), "KRF4001");
+			await rejectsWithCode(db.users.count({ where: { nope: 1 } as never }), "KRF4005");
+			await rejectsWithCode(db.users.count(null as never), "KRF4001");
+
+			const txCount = await db.transaction(async (tx) => {
+				await tx.posts.insert({ authorId: adaId, title: "Fourth" });
+				return tx.posts.count({ where: { authorId: adaId } });
+			});
+			expect(txCount).toBe(3);
+			expect(await db.posts.count()).toBe(4);
+		});
+	});
+
 	it("loads one relation level with one extra query (F09)", async () => {
 		await withClient(async ({ db, spy }) => {
 			const { adaId } = await seed(db);
