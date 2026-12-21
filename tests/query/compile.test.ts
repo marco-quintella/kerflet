@@ -95,6 +95,41 @@ describe("sql compiler", () => {
 		expect(filtered.params).toEqual(["admin"]);
 	});
 
+	it("compiles sum and avg for sqlite and postgres", () => {
+		const sum = compileSqlite({ kind: "sum", table: "posts", column: "views" }, model);
+		expect(sum.sql).toBe('SELECT SUM("views") AS "value" FROM "posts"');
+		expect(sum.params).toEqual([]);
+
+		const avg = compilePostgres(
+			{ kind: "avg", table: "posts", column: "views", where: buildCondition(posts, { views: { gt: 2 } }) },
+			model,
+		);
+		expect(avg.sql).toBe('SELECT AVG("views") AS "value" FROM "posts" WHERE "views" > $1');
+		expect(avg.params).toEqual([2]);
+
+		const filteredSum = compileSqlite(
+			{ kind: "sum", table: "posts", column: "views", where: buildCondition(posts, { published: true }) },
+			model,
+		);
+		expect(filteredSum.sql).toBe('SELECT SUM("views") AS "value" FROM "posts" WHERE "published" = ?');
+		expect(filteredSum.params).toEqual([1]);
+	});
+
+	it("rejects unknown and non-numeric aggregate columns", () => {
+		expect(codeOf(() => compileSqlite({ kind: "sum", table: "posts", column: "nope" }, model))).toBe("KRF4005");
+		expect(codeOf(() => compilePostgres({ kind: "avg", table: "posts", column: "title" }, model))).toBe("KRF4005");
+		try {
+			compileSqlite({ kind: "sum", table: "posts", column: "title" }, model);
+			throw new Error("expected KerfletError");
+		} catch (error) {
+			if (!(error instanceof KerfletError)) throw error;
+			const detail = error.detail.join(" ");
+			expect(detail).toContain("posts");
+			expect(detail).toContain("title");
+			expect(detail).toContain("numeric");
+		}
+	});
+
 	it("keeps hostile values out of the SQL text (F12)", () => {
 		const hostile = "x'); DROP TABLE users; --";
 		const condition = buildCondition(users, { email: hostile, name: { like: "%a' OR '1'='1" } });

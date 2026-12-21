@@ -29,6 +29,7 @@ const schema = defineSchema({
 			id: id.uuid(),
 			authorId: integer().references("users", { onDelete: "cascade" }),
 			title: text(),
+			views: integer().nullable(),
 			published: boolean().default(false),
 			createdAt: timestamp().defaultNow(),
 		},
@@ -72,8 +73,8 @@ async function rejectsWithCode(promise: Promise<unknown>, code: string): Promise
 async function seed(db: Db): Promise<{ adaId: number; bobId: number }> {
 	const ada = await db.users.insert({ email: testEmail("ada"), name: "Ada" });
 	const bob = await db.users.insert({ email: testEmail("bob"), name: "Bob", role: "admin" });
-	await db.posts.insert({ authorId: ada.id, title: "First" });
-	await db.posts.insert({ authorId: ada.id, title: "Second", published: true });
+	await db.posts.insert({ authorId: ada.id, title: "First", views: 10 });
+	await db.posts.insert({ authorId: ada.id, title: "Second", published: true, views: 5 });
 	await db.posts.insert({ authorId: bob.id, title: "Third" });
 	return { adaId: ada.id, bobId: bob.id };
 }
@@ -147,6 +148,39 @@ describe("client runtime", () => {
 			});
 			expect(txCount).toBe(3);
 			expect(await db.posts.count()).toBe(4);
+		});
+	});
+
+	it("aggregates numeric columns with sum and avg inside and outside transactions", async () => {
+		await withClient(async ({ db }) => {
+			const { adaId, bobId } = await seed(db);
+			expect(await db.posts.sum({ column: "views" })).toBe(15);
+			expect(await db.posts.avg({ column: "views" })).toBe(7.5);
+			expect(await db.posts.sum({ column: "views", where: { authorId: adaId } })).toBe(15);
+			expect(await db.posts.avg({ column: "views", where: { authorId: adaId } })).toBe(7.5);
+			expect(await db.posts.sum({ column: "views", where: { published: true } })).toBe(5);
+			expect(await db.posts.sum({ column: "views", where: { authorId: bobId } })).toBeNull();
+			expect(await db.posts.avg({ column: "views", where: { authorId: bobId } })).toBeNull();
+			expect(await db.posts.sum({ column: "views", where: { authorId: 999 } })).toBeNull();
+			expect(await db.posts.avg({ column: "views", where: { authorId: 999 } })).toBeNull();
+
+			await rejectsWithCode(db.posts.sum(null as never), "KRF4001");
+			await rejectsWithCode(db.posts.avg("views" as never), "KRF4001");
+			await rejectsWithCode(db.posts.sum([] as never), "KRF4001");
+			const unknown = await rejectsWithCode(db.posts.sum({ column: "nope" as never }), "KRF4005");
+			expect(unknown.detail.join(" ")).toContain("column posts.nope");
+			const nonNumeric = await rejectsWithCode(db.posts.avg({ column: "title" as never }), "KRF4005");
+			expect(nonNumeric.detail.join(" ")).toContain("column posts.title");
+			expect(nonNumeric.detail.join(" ")).toContain("numeric");
+
+			const txSum = await db.transaction(async (tx) => {
+				await tx.posts.insert({ authorId: adaId, title: "Fourth", views: 20 });
+				const innerAvg = await tx.transaction(async (inner) => inner.posts.avg({ column: "views" }));
+				expect(innerAvg).toBeCloseTo(35 / 3);
+				return tx.posts.sum({ column: "views" });
+			});
+			expect(txSum).toBe(35);
+			expect(await db.posts.sum({ column: "views" })).toBe(35);
 		});
 	});
 

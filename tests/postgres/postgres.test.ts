@@ -192,6 +192,11 @@ describe("postgres parity", () => {
 			).rejects.toMatchObject({ code: "KRF4007" });
 			const raw = await db.sql`SELECT "email" FROM "users" WHERE "id" = ${user.id}`.get();
 			expect(raw).toEqual({ email: testEmail("ada") });
+			await db.posts.insert({ authorId: user.id, title: "Second", views: 9 });
+			expect(await db.posts.sum({ column: "views" })).toBe(9);
+			expect(await db.posts.avg({ column: "views" })).toBe(4.5);
+			expect(await db.posts.sum({ column: "views", where: { authorId: 999999 } })).toBeNull();
+			expect(await db.posts.avg({ column: "views", where: { authorId: 999999 } })).toBeNull();
 		} finally {
 			await db.close();
 		}

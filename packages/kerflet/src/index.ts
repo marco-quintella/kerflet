@@ -5,6 +5,7 @@ export type {
 	BrandedIdInput,
 	InferInsert,
 	InferSelect,
+	NumericColumn,
 	TableId,
 } from "./schema/type-helpers.ts";
-export type { Client, QueryClient, RawQuery, TableApi } from "./client/types.ts";
+export type { AggregateArgs, Client, QueryClient, RawQuery, TableApi } from "./client/types.ts";

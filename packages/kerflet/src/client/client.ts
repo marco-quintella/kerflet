@@ -4,7 +4,7 @@ import { beginSql, type Dialect, type Driver } from "../driver.ts";
 import { fail } from "../errors.ts";
 import { openPostgresDriver } from "../postgres/driver.ts";
 import { buildCondition, buildOrderBy, compilePlan, validatePaging } from "../query/compile.ts";
-import type { Condition, CountPlan, InsertManyPlan, SelectPlan } from "../query/plan.ts";
+import type { AggregatePlan, Condition, CountPlan, InsertManyPlan, SelectPlan } from "../query/plan.ts";
 import type { Schema } from "../schema/define.ts";
 import type { ForeignKeyModel, SchemaModel, TableModel } from "../schema/model.ts";
 import { openSqliteDriver } from "../sqlite/driver.ts";
@@ -298,6 +298,25 @@ function buildTableApi(
 		};
 	}
 
+	async function aggregate(kind: "sum" | "avg", args: Record<string, unknown>): Promise<number | null> {
+		return run(mode, async () => {
+			if (args === null || typeof args !== "object" || Array.isArray(args)) {
+				throw fail("KRF4001", { detail: [`table ${table.name}`, `${kind} takes an argument object`] });
+			}
+			const where = args.where === undefined ? undefined : buildCondition(table, args.where);
+			const plan: AggregatePlan = {
+				kind,
+				table: table.name,
+				column: args.column as string,
+				...(where !== undefined ? { where } : {}),
+			};
+			const compiled = compile(plan);
+			const row = await runtime.driver.get(compiled.sql, compiled.params);
+			const value = row?.value;
+			return value === null || value === undefined ? null : Number(value);
+		});
+	}
+
 	async function insertRows(rows: Record<string, unknown>[]): Promise<Record<string, unknown>[]> {
 		if (rows.length === 0) return [];
 		const perChunk = Math.max(1, Math.floor(MAX_INSERT_PARAMS / table.columns.length));
@@ -410,6 +429,12 @@ function buildTableApi(
 				const row = await runtime.driver.get(compiled.sql, compiled.params);
 				return Number(row?.count ?? 0);
 			});
+		},
+		async sum(args: Record<string, unknown>): Promise<number | null> {
+			return aggregate("sum", args);
+		},
+		async avg(args: Record<string, unknown>): Promise<number | null> {
+			return aggregate("avg", args);
 		},
 	};
 }
