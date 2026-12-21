@@ -46,7 +46,7 @@ There are 41 entries: 38 shipped in v0.1 and 3 added in v0.2. Every entry marked
 | F15 | Calls `update` or `delete` with no `where` | Whole table changed or emptied | Type, Runtime | At-least-one condition type; `KRF4001` | v0.1 |
 | F16 | Sends `where: {}` through a variable or spread | Type guard bypassed | Runtime | `KRF4001` | v0.1 |
 | F17 | Runs a multi-step write without a transaction | Half-updated data on throw | Runtime | `transaction()` rolls back on throw | v0.1 |
-| F18 | Starts a transaction inside a transaction | Driver error or partial commit | Runtime | `KRF4003` | v0.1 |
+| F18 | Calls `db.transaction` inside a transaction callback | Driver error or partial commit | Runtime | `KRF4003`; use `tx.transaction` for a nested savepoint | v0.1 |
 | F19 | Runs part of the work on `db` inside a `transaction()` callback | The write lands outside the unit the agent meant to make atomic | Runtime | One queue per client plus re-entry detection; `KRF4008` | v0.1 |
 | F20 | Writes a value with the wrong runtime shape (bad uuid, float in integer, unknown enum value) | Corrupt row | Runtime | `KRF4005` with column and expected type | v0.1 |
 | F21 | Writes or reads JSON columns without a shape | Unchecked data spreads through the app | Schema, Runtime | `json(parser)` is required; `KRF1006`; a failed parse is `KRF4004` | v0.1 |

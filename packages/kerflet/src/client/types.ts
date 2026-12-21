@@ -43,9 +43,9 @@ export type QueryClient<S extends Schema<any>> = {
 	[Name in keyof TablesOfSchema<S>]: TableApi<TablesOfSchema<S>[Name], TablesOfSchema<S>>;
 } & {
 	sql(strings: TemplateStringsArray, ...values: unknown[]): RawQuery;
+	transaction<R>(fn: (tx: QueryClient<S>) => Promise<R>): Promise<R>;
 };
 
 export type Client<S extends Schema<any>> = QueryClient<S> & {
-	transaction<R>(fn: (tx: QueryClient<S>) => Promise<R>): Promise<R>;
 	close(): Promise<void>;
 };

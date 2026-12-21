@@ -174,6 +174,19 @@ describe("postgres parity", () => {
 				}),
 			).rejects.toThrow("boom");
 			expect(await db.users.findMany({ where: { email: testEmail("rollback") } })).toHaveLength(0);
+		await db.transaction(async (tx) => {
+			await tx.users.insert({ email: testEmail("savepoint-outer"), name: "Savepoint Outer" });
+			await expect(
+				tx.transaction(async (inner) => {
+					await inner.users.insert({ email: testEmail("savepoint-inner"), name: "Savepoint Inner" });
+					throw new Error("savepoint boom");
+				}),
+			).rejects.toThrow("savepoint boom");
+			await tx.users.insert({ email: testEmail("savepoint-after"), name: "Savepoint After" });
+		});
+		expect(await db.users.count({ where: { email: testEmail("savepoint-inner") } })).toBe(0);
+		expect(await db.users.count({ where: { email: testEmail("savepoint-outer") } })).toBe(1);
+		expect(await db.users.count({ where: { email: testEmail("savepoint-after") } })).toBe(1);
 			await expect(
 				db.users.insert({ email: testEmail("ada"), name: "Copy" }),
 			).rejects.toMatchObject({ code: "KRF4007" });
