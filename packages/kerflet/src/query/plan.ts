@@ -53,7 +53,21 @@ export type CountPlan = {
 	readonly where?: Condition;
 };
 
-export type QueryPlan = SelectPlan | InsertPlan | InsertManyPlan | UpdatePlan | DeletePlan | CountPlan;
+export type AggregatePlan = {
+	readonly kind: "sum" | "avg";
+	readonly table: string;
+	readonly column: string;
+	readonly where?: Condition;
+};
+
+export type QueryPlan =
+	| SelectPlan
+	| InsertPlan
+	| InsertManyPlan
+	| UpdatePlan
+	| DeletePlan
+	| CountPlan
+	| AggregatePlan;
 
 export interface CompiledSql {
 	readonly sql: string;

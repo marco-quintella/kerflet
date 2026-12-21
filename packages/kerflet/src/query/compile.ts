@@ -351,6 +351,23 @@ export function compilePlan(
 			sql += whereClause(plan.where, params, false, dialect);
 			return { sql, params };
 		}
+		case "sum":
+		case "avg": {
+			const column = table.columns.find((candidate) => candidate.name === plan.column);
+			if (column === undefined || (column.kind !== "integer" && column.kind !== "real")) {
+				throw fail("KRF4005", {
+					detail: [
+						`column ${table.name}.${plan.column}`,
+						"expected a numeric column (integer or real)",
+						column === undefined ? "received unknown column" : `received ${column.kind} column`,
+					],
+				});
+			}
+			const fn = plan.kind === "sum" ? "SUM" : "AVG";
+			let sql = `SELECT ${fn}(${quoteIdent(column.name)}) AS "value" FROM ${quoteIdent(table.name)}`;
+			sql += whereClause(plan.where, params, false, dialect);
+			return { sql, params };
+		}
 	}
 }
 

@@ -101,6 +101,14 @@ export type Where<TD> = TD extends TableDefinition<infer N, infer C>
 	? AtLeastOne<ColumnFilters<C, N> & { or?: readonly [Where<TD>, ...Where<TD>[]] }>
 	: never;
 
+type NumericKeys<C> = {
+	[K in keyof C]: ColKind<C[K]> extends "integer" | "real" ? K : never;
+}[keyof C];
+
+export type NumericColumn<TD> = TD extends TableDefinition<any, infer C>
+	? { [K in NumericKeys<C>]: K }[NumericKeys<C>]
+	: never;
+
 type OrderableKeys<C> = { [K in keyof C]: ColKind<C[K]> extends "json" ? never : K }[keyof C];
 
 export type OrderTerm<TD> = TD extends TableDefinition<any, infer C>

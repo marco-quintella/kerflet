@@ -228,6 +228,8 @@ const db = createClient({ schema, database: process.env.DATABASE_PATH ?? './data
 | `db.users.update({ where, data })` | `Promise<User[]>`, the updated rows |
 | `db.users.delete({ where })` | `Promise<User[]>`, the deleted rows |
 | `db.users.count({ where? })` | `Promise<number>`, all rows when `where` is omitted |
+| `db.posts.sum({ column, where? })` | `Promise<number \| null>`, numeric `integer` or `real` column, null when no rows match or every value is null |
+| `db.posts.avg({ column, where? })` | `Promise<number \| null>`, numeric `integer` or `real` column, null when no rows match or every value is null |
 | `db.transaction(async (tx) => result)` | `Promise<typeof result>` |
 | `tx.transaction(async (inner) => result)` | `Promise<typeof result>`, a SQL `SAVEPOINT` inside the open transaction |
 | `db.sql\`...\`.all()` / `.get()` / `.run()` | `Promise<unknown[]>`, `Promise<unknown>`, `Promise<{ changes: number }>` |
@@ -364,7 +366,7 @@ error  KRF3006  database differs from schema
 | Nested `with` beyond two levels | Later | v0.2 loads up to two relation levels; a third level is rejected. |
 | Nested transactions and savepoints | Shipped | `tx.transaction` uses a SQL `SAVEPOINT`; calling `db.transaction` inside a callback stays `KRF4003`. |
 | Natural and composite primary keys | Later | One `id` column per table keeps ids, relations, and types simple. |
-| `select` narrowing, `sum`/`avg`, `groupBy` | Later | `db.<table>.count({ where? })` is available for row counts. These remain later and are not needed to prove the thesis. |
+| `select` narrowing, `groupBy` | Later | `count({ where? })`, `sum({ column, where? })` and `avg({ column, where? })` cover row counts and numeric aggregates. `select` narrowing and `groupBy` remain later. |
 | Postgres driver | Shipped in v0.2 | App-installed `pg`, same typed surface, migrations, introspection, check and CLI. |
 | `kerflet init` scaffolding | Shipped in v0.2 | Creates config, schema, first migration and validates for SQLite or PostgreSQL. |
 | Agent evaluation harness | v0.2 | Task runner and report live in `bench/agent-eval`. |

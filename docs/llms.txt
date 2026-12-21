@@ -34,7 +34,7 @@ Exports: defineSchema, table, id, text, integer, real, boolean, timestamp, json,
 
 ## Client entry point: kerflet
 
-Exports: createClient, KerfletError, ERROR_MESSAGES, docsUrl. Type helpers: InferSelect, InferInsert, TableId, Client, QueryClient, RawQuery, TableApi, BrandedId, BrandedIdInput, ClientOptions.
+Exports: createClient, KerfletError, ERROR_MESSAGES, docsUrl. Type helpers: InferSelect, InferInsert, TableId, Client, QueryClient, RawQuery, TableApi, AggregateArgs, NumericColumn, BrandedId, BrandedIdInput, ClientOptions.
 
 const db = createClient({ schema, database: "./data/app.db" });
 
@@ -47,8 +47,12 @@ For PostgreSQL pass dialect: "postgres" and a postgres:// URL as database. Insta
 - db.<table>.update({ where, data })
 - db.<table>.delete({ where })
 - db.<table>.count({ where? }) returns a Promise<number>. Omit where to count every row.
+- db.<table>.sum({ column, where? }) returns a Promise<number | null>. column must be an integer or real column. Omit where to aggregate every row. Returns null when no rows match or every value is null; null column values are ignored.
+- db.<table>.avg({ column, where? }) returns a Promise<number | null>. column must be an integer or real column. Omit where to aggregate every row. Returns null when no rows match or every value is null; null column values are ignored.
 - db.<table>.findMany({ where: { authorId, title: { like: "%a%" } }, orderBy: [{ createdAt: "desc" }, { id: "asc" }], limit: 20, offset: 0, with: { author: true } })
 - const publishedCount = await db.posts.count({ where: { published: true } });
+- const totalViews = await db.posts.sum({ column: "views", where: { published: true } });
+- const averageViews = await db.posts.avg({ column: "views" });
 - where: column equality, null on nullable columns, { in: [...] }, { notIn: [...] }, { like: "pattern" } on text, { gt | gte | lt | lte } on integer, real and timestamp, and { or: [where, ...] }. Top-level keys are ANDed.
 - orderBy: array of single-key objects { column: "asc" | "desc" }.
 - db.transaction(async (tx) => result) runs BEGIN IMMEDIATE on SQLite or BEGIN on PostgreSQL, commits on resolve, rolls back on throw.

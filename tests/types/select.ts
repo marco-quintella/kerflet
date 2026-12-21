@@ -18,9 +18,24 @@ async function main(): Promise<void> {
 	const allUsers: number = await db.users.count();
 	const admins: number = await db.users.count({ where: { role: "admin" } });
 	const publishedPosts: number = await db.posts.count({ where: { published: true } });
+	const totalViews: number | null = await db.posts.sum({ column: "views" });
+	const publishedViews: number | null = await db.posts.sum({ column: "views", where: { published: true } });
+	const averageRating: number | null = await db.posts.avg({ column: "rating" });
+	type _sumReturn = Expect<Equal<Awaited<ReturnType<typeof db.posts.sum>>, number | null>>;
+	type _avgReturn = Expect<Equal<Awaited<ReturnType<typeof db.posts.avg>>, number | null>>;
 	void allUsers;
 	void admins;
 	void publishedPosts;
+	void totalViews;
+	void publishedViews;
+	void averageRating;
+
+	// F02 sum aggregates only integer and real columns
+	// @ts-expect-error
+	await db.posts.sum({ column: "title" });
+	// F02 avg aggregates only integer and real columns
+	// @ts-expect-error
+	await db.posts.avg({ column: "title" });
 
 	// F02 count filters only on columns of the table
 	// @ts-expect-error

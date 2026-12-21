@@ -2,6 +2,7 @@ import type { Schema } from "../schema/define.ts";
 import type {
 	InferInsert,
 	InferSelect,
+	NumericColumn,
 	OrderBy,
 	TablesOfSchema,
 	UpdateData,
@@ -25,6 +26,11 @@ export interface RawQuery {
 	run(): Promise<{ changes: number }>;
 }
 
+export type AggregateArgs<TD> = {
+	readonly column: NumericColumn<TD>;
+	readonly where?: Where<TD>;
+};
+
 export interface TableApi<TD, TBL> {
 	findMany<W extends WithParam<TD, TBL> = {}>(
 		args?: FindManyBase<TD> & { readonly with?: WithArg<TD, TBL, W> },
@@ -37,6 +43,8 @@ export interface TableApi<TD, TBL> {
 	update(args: { readonly where: Where<TD>; readonly data: UpdateData<TD> }): Promise<InferSelect<TD>[]>;
 	delete(args: { readonly where: Where<TD> }): Promise<InferSelect<TD>[]>;
 	count(args?: { readonly where?: Where<TD> }): Promise<number>;
+	sum(args: AggregateArgs<TD>): Promise<number | null>;
+	avg(args: AggregateArgs<TD>): Promise<number | null>;
 }
 
 export type QueryClient<S extends Schema<any>> = {
