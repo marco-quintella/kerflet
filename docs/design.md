@@ -229,6 +229,7 @@ const db = createClient({ schema, database: process.env.DATABASE_PATH ?? './data
 | `db.users.delete({ where })` | `Promise<User[]>`, the deleted rows |
 | `db.users.count({ where? })` | `Promise<number>`, all rows when `where` is omitted |
 | `db.transaction(async (tx) => result)` | `Promise<typeof result>` |
+| `tx.transaction(async (inner) => result)` | `Promise<typeof result>`, a SQL `SAVEPOINT` inside the open transaction |
 | `db.sql\`...\`.all()` / `.get()` / `.run()` | `Promise<unknown[]>`, `Promise<unknown>`, `Promise<{ changes: number }>` |
 | `db.close()` | `Promise<void>` |
 
@@ -238,7 +239,9 @@ Transactions:
 
 - One client keeps one queue. Operations wait in arrival order, and `transaction()` holds the queue until its callback settles.
 - The callback runs inside an async context. Calling the same `db` inside the callback throws `KRF4008`, because the call would wait on the open transaction. Call `tx` instead.
-- A transaction inside a transaction callback throws `KRF4003`.
+- Inside a callback, `tx.transaction(async (inner) => result)` opens a SQL `SAVEPOINT` with a unique name. On resolve it releases the savepoint. On throw it rolls back to the savepoint, releases it, and rethrows the original error, so the outer transaction can catch and continue. Nesting works to any depth.
+- Calling `db.transaction` inside a transaction callback still throws `KRF4003`.
+- A nested `tx` handle throws `KRF4008` after its nested transaction ends.
 - `BEGIN IMMEDIATE` opens the transaction. Commit on resolve, `ROLLBACK` on throw, and the error propagates.
 
 Errors: every rejection from the client is a `KerfletError` with `code`, `message`, `detail`, `hint`, `docs`, and `cause` for driver errors. SQLite rejections carry `KRF4007` and the constraint name in `detail`. The full table lives in [errors.md](errors.md).
@@ -359,7 +362,7 @@ error  KRF3006  database differs from schema
 | Down migrations | No | Roll forward with a new migration. |
 | Upsert | v0.2 or later | Adds a second write path. Revisit with evidence. |
 | Nested `with` beyond two levels | Later | v0.2 loads up to two relation levels; a third level is rejected. |
-| Nested transactions and savepoints | v0.2 | `KRF4003` points at restructuring the unit. |
+| Nested transactions and savepoints | Shipped | `tx.transaction` uses a SQL `SAVEPOINT`; calling `db.transaction` inside a callback stays `KRF4003`. |
 | Natural and composite primary keys | Later | One `id` column per table keeps ids, relations, and types simple. |
 | `select` narrowing, `sum`/`avg`, `groupBy` | Later | `db.<table>.count({ where? })` is available for row counts. These remain later and are not needed to prove the thesis. |
 | Postgres driver | Shipped in v0.2 | App-installed `pg`, same typed surface, migrations, introspection, check and CLI. |

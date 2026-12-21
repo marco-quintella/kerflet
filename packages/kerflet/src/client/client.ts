@@ -31,6 +31,7 @@ interface Runtime {
 	readonly queue: OpQueue;
 	readonly owner: object;
 	closed: boolean;
+	savepoints: number;
 }
 
 type Run = <T>(mode: OpMode, fn: () => T | Promise<T>) => Promise<T>;
@@ -71,6 +72,23 @@ async function withTransaction<T>(runtime: Runtime, fn: () => Promise<T> | T): P
 	} catch (error) {
 		try {
 			await runtime.driver.exec("ROLLBACK");
+		} catch {
+			// The original error is the useful one.
+		}
+		throw error;
+	}
+}
+
+async function withSavepoint<T>(runtime: Runtime, name: string, fn: () => Promise<T> | T): Promise<T> {
+	await runtime.driver.exec(`SAVEPOINT ${name}`);
+	try {
+		const result = await fn();
+		await runtime.driver.exec(`RELEASE SAVEPOINT ${name}`);
+		return result;
+	} catch (error) {
+		try {
+			await runtime.driver.exec(`ROLLBACK TO SAVEPOINT ${name}`);
+			await runtime.driver.exec(`RELEASE SAVEPOINT ${name}`);
 		} catch {
 			// The original error is the useful one.
 		}
@@ -421,7 +439,40 @@ function makeQueryClient<S extends Schema<any>>(
 		client[name] = buildTableApi(runtime, table, mode, run);
 	}
 	client.sql = makeRaw(runtime, mode, run);
+	if (mode.txState !== undefined) {
+		client.transaction = makeNestedTransaction<S>(runtime, mode, run);
+	}
 	return client as unknown as QueryClient<S>;
+}
+
+function makeNestedTransaction<S extends Schema<any>>(
+	runtime: Runtime,
+	mode: OpMode,
+	run: Run,
+): <R>(fn: (tx: QueryClient<S>) => Promise<R>) => Promise<R> {
+	return async <R>(fn: (tx: QueryClient<S>) => Promise<R>): Promise<R> => {
+		if (runtime.closed) {
+			throw fail("KRF4009", { detail: ["database is closed"] });
+		}
+		if (mode.txState === undefined || !mode.txState.open) {
+			throw fail("KRF4008", {
+				detail: ["transaction handle used after the transaction ended"],
+			});
+		}
+		runtime.savepoints += 1;
+		const name = `kerflet_sp_${runtime.savepoints}`;
+		return withSavepoint(runtime, name, () =>
+			txStorage.run({ owner: runtime.owner }, async () => {
+				const txState = { open: true };
+				try {
+					const txClient = makeQueryClient<S>(runtime, { direct: true, txState }, run);
+					return await fn(txClient);
+				} finally {
+					txState.open = false;
+				}
+			}),
+		);
+	};
 }
 
 export function createClientWithDriver<S extends Schema<any>>(
@@ -440,6 +491,7 @@ export function createClientWithDriver<S extends Schema<any>>(
 		queue: new OpQueue(),
 		owner: {},
 		closed: false,
+		savepoints: 0,
 	};
 	const run = makeRun(runtime);
 	const queuedMode: OpMode = { direct: false };

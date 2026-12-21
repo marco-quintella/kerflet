@@ -51,7 +51,9 @@ For PostgreSQL pass dialect: "postgres" and a postgres:// URL as database. Insta
 - const publishedCount = await db.posts.count({ where: { published: true } });
 - where: column equality, null on nullable columns, { in: [...] }, { notIn: [...] }, { like: "pattern" } on text, { gt | gte | lt | lte } on integer, real and timestamp, and { or: [where, ...] }. Top-level keys are ANDed.
 - orderBy: array of single-key objects { column: "asc" | "desc" }.
-- db.transaction(async (tx) => result) runs BEGIN IMMEDIATE on SQLite or BEGIN on PostgreSQL, commits on resolve, rolls back on throw. Nested transaction: KRF4003.
+- db.transaction(async (tx) => result) runs BEGIN IMMEDIATE on SQLite or BEGIN on PostgreSQL, commits on resolve, rolls back on throw.
+- Inside the callback, tx.transaction(async (inner) => result) runs a SQL SAVEPOINT. It releases the savepoint on resolve. On throw it rolls back to the savepoint and rethrows, so the outer transaction can catch and continue. Calling db.transaction inside a callback rejects with KRF4003.
+- Savepoint example: await db.transaction(async (tx) => { await tx.users.insert({ email: "a@example.com", name: "A" }); await tx.transaction(async (inner) => { await inner.users.insert({ email: "b@example.com", name: "B" }); throw new Error("skip"); }).catch(() => undefined); });
 - db.sql`select ... where id = ${value}` returns raw rows: .all() Promise<unknown[]>, .get() Promise<unknown>, .run() Promise<{ changes }>. Results are not parsed; prefer the typed API.
 - await db.close() closes the connection.
 

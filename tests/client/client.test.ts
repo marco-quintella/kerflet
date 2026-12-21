@@ -265,6 +265,65 @@ describe("client runtime", () => {
 		});
 	});
 
+	it("commits nested tx.transaction savepoints at multiple depths", async () => {
+		await withClient(async ({ db }) => {
+			const result = await db.transaction(async (tx) => {
+				const outer = await tx.users.insert({ email: testEmail("outer"), name: "Outer" });
+				const innerId = await tx.transaction(async (inner) => {
+					const row = await inner.users.insert({ email: testEmail("inner"), name: "Inner" });
+					const deepCount = await inner.transaction(async (deep) => deep.users.count());
+					expect(deepCount).toBe(2);
+					return row.id;
+				});
+				expect(typeof innerId).toBe("number");
+				expect(await tx.users.count()).toBe(2);
+				return outer.id;
+			});
+			expect(typeof result).toBe("number");
+			expect((await db.users.findMany()).map((row) => row.email).toSorted()).toEqual([
+				testEmail("inner"),
+				testEmail("outer"),
+			]);
+		});
+	});
+
+	it("rolls back an inner savepoint while the outer transaction catches and commits", async () => {
+		await withClient(async ({ db }) => {
+			await db.transaction(async (tx) => {
+				await tx.users.insert({ email: testEmail("outer"), name: "Outer" });
+				await expect(
+					tx.transaction(async (inner) => {
+						await rejectsWithCode(db.users.findMany(), "KRF4008");
+						await inner.users.insert({ email: testEmail("inner"), name: "Inner" });
+						throw new Error("inner boom");
+					}),
+				).rejects.toThrow("inner boom");
+				await tx.users.insert({ email: testEmail("after"), name: "After" });
+				expect(await tx.users.count()).toBe(2);
+			});
+			expect((await db.users.findMany()).map((row) => row.email).toSorted()).toEqual([
+				testEmail("after"),
+				testEmail("outer"),
+			]);
+		});
+	});
+
+	it("rejects a nested transaction handle used after the nested transaction ended", async () => {
+		await withClient(async ({ db }) => {
+			let saved: Parameters<Parameters<Db["transaction"]>[0]>[0] | undefined;
+			await db.transaction(async (tx) => {
+				await tx.transaction(async (inner) => {
+					saved = inner;
+					return 1;
+				});
+				await rejectsWithCode(saved!.users.findMany(), "KRF4008");
+				await rejectsWithCode(saved!.transaction(async () => 1), "KRF4008");
+				await tx.users.insert({ email: testEmail("outer"), name: "Outer" });
+			});
+			expect(await db.users.findMany()).toHaveLength(1);
+		});
+	});
+
 	it("rejects a transaction handle used after the transaction ended", async () => {
 		await withClient(async ({ db }) => {
 			let saved: Parameters<Parameters<Db["transaction"]>[0]>[0] | undefined;
@@ -349,8 +408,13 @@ describe("client runtime", () => {
 			const path = join(project.dir, "data", "app.db");
 			createDatabaseFromSchema(path, schema.model);
 			const db = createClientWithDriver({ schema, database: path }, openSqliteDriver(path));
+			let saved: Parameters<Parameters<Db["transaction"]>[0]>[0] | undefined;
+			await db.transaction(async (tx) => {
+				saved = tx;
+			});
 			await db.close();
 			await rejectsWithCode(db.users.findMany(), "KRF4009");
+			await rejectsWithCode(saved!.transaction(async () => 1), "KRF4009");
 		} finally {
 			project.cleanup();
 		}
