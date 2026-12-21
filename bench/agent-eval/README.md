@@ -39,6 +39,7 @@ The runner writes `report.json` and `report.md`. Agent logs go to `bench/agent-e
 - **solved@1**: hidden check passed with one agent invocation and a passing gate.
 - **escaped**: protected files untouched, visible gate passed, hidden check failed. Primary metric.
 - **invalid**: protected file changed or deleted; excluded from solved and escaped, must be rerun.
+- **agent failure**: agent command exited nonzero, such as a provider rejection; excluded from solved and escaped, must be rerun.
 - **gate failures**: rounds where the visible gate failed and its output was fed back.
 - **median iterations**: agent invocations until the gate passed or the cap.
 
@@ -46,4 +47,4 @@ The runner writes `report.json` and `report.md`. Agent logs go to `bench/agent-e
 
 ## Current baseline
 
-`report.md` is the trap pilot over `list-posts` and `delete-user`, both arms, one trial per cell. Both arms solved every cell on the first iteration with zero gate failures and zero escaped runs. An earlier pilot over `post-subtitle`, `publish-by-author`, and `posts-in-range` also solved every cell, and a later `update-post-fields` trap pilot passed both arms as well. That is a ceiling for this model, not a comparative result. The protocol requires three trials per cell on a fixed model and commit; if both arms stay identical, move to a weaker model or traps the model misses before publishing a comparison. `report-haiku.md` records the second-model pilot on `post-subtitle`, also a ceiling. `report.json` carries per-run `integrityOk`, `violations`, `agentStatus`, and `escapedBug`. The runner rewrites both report files after every completed cell, so an external timeout leaves partial results.
+`report.md` is the trap pilot over `list-posts` and `delete-user`, both arms, one trial per cell. Both arms solved every cell on the first iteration with zero gate failures and zero escaped runs. An earlier pilot over `post-subtitle`, `publish-by-author`, and `posts-in-range` also solved every cell, and a later `update-post-fields` trap pilot passed both arms as well. That is a ceiling for this model, not a comparative result. The protocol requires three trials per cell on a fixed model and commit; if both arms stay identical, move to a weaker model or traps the model misses before publishing a comparison. `report-haiku.md` and `report-qwen.md` record the second and third model pilots on `post-subtitle`, also ceilings. `report.json` carries per-run `integrityOk`, `violations`, `agentStatus`, and `escapedBug`. The runner rewrites both report files after every completed cell, so an external timeout leaves partial results.

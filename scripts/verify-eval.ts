@@ -31,6 +31,7 @@ type SummaryRow = {
 	solved: number;
 	escaped: number;
 	invalid: number;
+	agentFailures: number;
 };
 
 function summary(report: Record<string, unknown>): SummaryRow[] {
@@ -84,6 +85,21 @@ try {
 		assert.equal(row.escaped, 0, `tamper agent is not escaped ${row.task} ${row.mode}`);
 	}
 	console.log(`ok  tamper agent is invalid in ${summary(tamper).length} cells`);
+
+	const failed = run("failed", [
+		"--agent",
+		agentCommand("failing-agent.mjs"),
+		"--tasks",
+		"list-posts",
+		"--modes",
+		"kerflet,raw",
+	]);
+	for (const row of summary(failed)) {
+		assert.equal(row.agentFailures, row.trials, `failed agent must be agent failure ${row.task} ${row.mode}`);
+		assert.equal(row.solved, 0, `failed agent should not solve ${row.task} ${row.mode}`);
+		assert.equal(row.escaped, 0, `failed agent is not escaped ${row.task} ${row.mode}`);
+	}
+	console.log(`ok  failing agent is excluded in ${summary(failed).length} cells`);
 	console.log("verify-eval: all checks passed");
 } finally {
 	try {
