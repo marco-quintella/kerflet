@@ -61,3 +61,5 @@ Pilot 3 ran the two trap tasks, `list-posts` with the two-query ceiling and `del
 - Pilot 3 still hit the ceiling. Added one partial-update trap: `update-post-fields` sends `{title}`, then `{published}`, then a blank title and a missing row. This checks omitted-key handling and blank guard in both arms.
 
 Pilot 4 ran `update-post-fields` in both arms, one trial each. Both cells passed the gate and hidden check in one iteration with zero escaped and zero invalid runs. This is the third ceiling result in a row for this model. Stop adding traps against this model; the next evaluation input should be a weaker configured model or a task with an external failure mode it cannot solve by inspection.
+
+Pilot 5 moved to `claude-haiku-5-5` through OpenCode Go on `post-subtitle`, both arms, one trial each. Both cells solved in one iteration with zero escaped and zero invalid runs (`report-haiku.md`). An exploratory haiku run across three tasks was cut off by the command timeout after five solved cells; the runner now writes its report after every completed cell so a timeout leaves usable partial results.

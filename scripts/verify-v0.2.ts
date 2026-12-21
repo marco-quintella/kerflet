@@ -62,6 +62,7 @@ for (const path of [
 	"bench/agent-eval/selftest/lazy-agent.mjs",
 	"bench/agent-eval/selftest/tamper-agent.mjs",
 	"bench/agent-eval/report.md",
+	"bench/agent-eval/report-haiku.md",
 ]) {
 	check(`file exists ${path}`, existsSync(join(ROOT, path)), "missing");
 }

@@ -252,6 +252,20 @@ async function main() {
 	mkdirSync(workRoot, { recursive: true });
 	mkdirSync(logsRoot, { recursive: true });
 	const results = [];
+	const commit = gitCommit();
+	const writeCurrentReport = () => {
+		const report = {
+			agent: options.agent,
+			commit,
+			generatedAt: new Date().toISOString(),
+			trials: options.trials,
+			maxIterations: options.maxIterations,
+			results,
+			summary: summarize(results),
+		};
+		writeFileSync(options.out, `${JSON.stringify(report, null, 2)}\n`, "utf8");
+		writeFileSync(options.out.replace(/\.json$/, ".md"), markdownReport(report), "utf8");
+	};
 	for (const task of selected) {
 		for (const mode of options.modes) {
 			for (let trial = 1; trial <= options.trials; trial += 1) {
@@ -307,20 +321,11 @@ async function main() {
 				console.log(
 					`${task.id} ${mode} t${trial}: iterations=${iterations} gateFailures=${gateFailures} integrity=${integrity.ok} escaped=${escapedBug} solved=${solved}`,
 				);
+				writeCurrentReport();
 			}
 		}
 	}
-	const report = {
-		agent: options.agent,
-		commit: gitCommit(),
-		generatedAt: new Date().toISOString(),
-		trials: options.trials,
-		maxIterations: options.maxIterations,
-		results,
-		summary: summarize(results),
-	};
-	writeFileSync(options.out, `${JSON.stringify(report, null, 2)}\n`, "utf8");
-	writeFileSync(options.out.replace(/\.json$/, ".md"), markdownReport(report), "utf8");
+	writeCurrentReport();
 	console.log(`wrote ${options.out}`);
 }
 
