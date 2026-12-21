@@ -346,6 +346,11 @@ export function compilePlan(
 			const sql = `DELETE FROM ${quoteIdent(table.name)}${whereClause(plan.where, params, true, dialect)} RETURNING ${columnList(table)}`;
 			return { sql, params };
 		}
+		case "count": {
+			let sql = `SELECT COUNT(*) AS "count" FROM ${quoteIdent(table.name)}`;
+			sql += whereClause(plan.where, params, false, dialect);
+			return { sql, params };
+		}
 	}
 }
 
