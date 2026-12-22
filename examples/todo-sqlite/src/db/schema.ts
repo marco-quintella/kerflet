@@ -1,4 +1,4 @@
-import { defineSchema, table, id, text, integer, boolean, timestamp, index } from "kerflet/schema";
+import { defineSchema, table, id, text, integer, boolean, timestamp, index } from "@mq-dev/kerflet/schema";
 
 export const users = table("users", {
 	id: id.integer(),

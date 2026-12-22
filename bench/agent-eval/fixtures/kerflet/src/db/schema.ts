@@ -1,4 +1,4 @@
-import { boolean, defineSchema, enumOf, id, integer, json, table, text, timestamp } from "kerflet/schema";
+import { boolean, defineSchema, enumOf, id, integer, json, table, text, timestamp } from "@mq-dev/kerflet/schema";
 
 export type PostMeta = { tags: string[] };
 

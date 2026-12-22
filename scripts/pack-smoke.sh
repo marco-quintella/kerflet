@@ -33,7 +33,7 @@ npm install "$TARBALL" --no-audit --no-fund --silent
 
 echo "pack-smoke: checking zero dependencies (A6)"
 node -e "
-const pkg = require('./node_modules/kerflet/package.json');
+const pkg = require('./node_modules/@mq-dev/kerflet/package.json');
 const deps = pkg.dependencies || {};
 if (Object.keys(deps).length !== 0) { console.error('dependencies:', deps); process.exit(1); }
 console.log('ok  kerflet has no runtime dependencies, version', pkg.version);
@@ -41,7 +41,7 @@ console.log('ok  kerflet has no runtime dependencies, version', pkg.version);
 
 mkdir -p src/db migrations
 cat > src/db/schema.ts <<'EOF'
-import { boolean, defineSchema, id, index, integer, table, text, timestamp } from "kerflet/schema";
+import { boolean, defineSchema, id, index, integer, table, text, timestamp } from "@mq-dev/kerflet/schema";
 
 export const users = table("users", {
 	id: id.integer(),
@@ -66,7 +66,7 @@ export default defineSchema({ users, todos });
 EOF
 
 cat > kerflet.config.ts <<'EOF'
-import { defineConfig } from "kerflet/config";
+import { defineConfig } from "@mq-dev/kerflet/config";
 
 export default defineConfig({
 	schema: "./src/db/schema.ts",

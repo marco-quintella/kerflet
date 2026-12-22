@@ -20,8 +20,8 @@ fi
 echo "ok  dist/cli/main.js present"
 
 echo "check  workspace link"
-if [ ! -e "$ROOT/examples/todo-sqlite/node_modules/kerflet" ]; then
-    echo "FAIL  examples/todo-sqlite/node_modules/kerflet is missing; run pnpm install" >&2
+if [ ! -e "$ROOT/examples/todo-sqlite/node_modules/@mq-dev/kerflet" ]; then
+    echo "FAIL  examples/todo-sqlite/node_modules/@mq-dev/kerflet is missing; run pnpm install" >&2
     exit 1
 fi
 echo "ok  example resolves kerflet"

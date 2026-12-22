@@ -10,7 +10,7 @@ mkdirSync(WORK_ROOT, { recursive: true });
 const dir = mkdtempSync(join(WORK_ROOT, "bench-check-"));
 const CLI = join(ROOT, "packages", "kerflet", "dist", "cli", "main.js");
 
-const SCHEMA = `import { boolean, defineSchema, id, index, integer, table, text, timestamp } from "kerflet/schema";
+const SCHEMA = `import { boolean, defineSchema, id, index, integer, table, text, timestamp } from "@mq-dev/kerflet/schema";
 
 export const users = table("users", {
 \tid: id.integer(),
@@ -34,7 +34,7 @@ export const todos = table(
 export default defineSchema({ users, todos });
 `;
 
-const CONFIG = `import { defineConfig } from "kerflet/config";
+const CONFIG = `import { defineConfig } from "@mq-dev/kerflet/config";
 
 export default defineConfig({
 \tschema: "./src/db/schema.ts",

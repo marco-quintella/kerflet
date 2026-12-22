@@ -9,7 +9,7 @@ Kerflet is built for codebases that AI agents write and maintain. It derives row
 Needs Node 22.18+ on the 22 line, or Node 24+, and ESM.
 
 ```console
-npm install kerflet
+npm install @mq-dev/kerflet
 ```
 
 SQLite uses built-in `node:sqlite` and needs no runtime dependency. For PostgreSQL, install `pg` in the app and pass `dialect: "postgres"` with a `postgres://` URL.
@@ -19,7 +19,7 @@ SQLite uses built-in `node:sqlite` and needs no runtime dependency. For PostgreS
 Create `src/db/schema.ts`:
 
 ```ts
-import { defineSchema, table, id, text, integer, boolean, timestamp } from "kerflet/schema";
+import { defineSchema, table, id, text, integer, boolean, timestamp } from "@mq-dev/kerflet/schema";
 
 export const users = table("users", {
 	id: id.integer(),
@@ -42,7 +42,7 @@ export default defineSchema({ users, posts });
 Create `kerflet.config.ts`:
 
 ```ts
-import { defineConfig } from "kerflet/config";
+import { defineConfig } from "@mq-dev/kerflet/config";
 
 export default defineConfig({
 	schema: "./src/db/schema.ts",
@@ -62,7 +62,7 @@ npx kerflet check
 Use the client:
 
 ```ts
-import { createClient } from "kerflet";
+import { createClient } from "@mq-dev/kerflet";
 import schema from "./db/schema.ts";
 
 const db = createClient({ schema, database: "./data/app.db" });

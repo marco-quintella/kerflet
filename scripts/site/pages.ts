@@ -106,7 +106,7 @@ export function renderHomePage(): string {
         </div>
         <div class="install">
           <span class="prompt" aria-hidden="true">$</span>
-          <code id="install-command">npm install kerflet</code>
+          <code id="install-command">npm install @mq-dev/kerflet</code>
           ${copyButton("install-command", "Copy", "Copy install command")}
         </div>
         <ul class="hero-meta">
@@ -250,7 +250,7 @@ export function renderQuickstartPage(): string {
 	const installCode = `<span class="dim">$</span> mkdir todo-app &amp;&amp; cd todo-app
 <span class="dim">$</span> npm init -y
 <span class="dim">$</span> npm pkg set type=module
-<span class="dim">$</span> npm install kerflet`;
+<span class="dim">$</span> npm install @mq-dev/kerflet`;
 	const schemaCode = `<span class="k">import</span> {
   <span class="f">defineSchema</span>, <span class="f">table</span>, <span class="f">id</span>, <span class="f">text</span>,
   <span class="f">integer</span>, <span class="f">boolean</span>, <span class="f">timestamp</span>, <span class="f">index</span>,
@@ -289,7 +289,7 @@ export function renderQuickstartPage(): string {
 <span class="ok">ok</span>  applied 1 migration, 1 total
 <span class="dim">$</span> npx kerflet check
 <span class="ok">ok</span>  schema valid, migrations replay clean, 0 pending`;
-	const queryCode = `<span class="k">import</span> { <span class="f">createClient</span> } <span class="k">from</span> <span class="s">'kerflet'</span>;
+	const queryCode = `<span class="k">import</span> { <span class="f">createClient</span> } <span class="k">from</span> <span class="s">'@mq-dev/kerflet'</span>;
 <span class="k">import</span> schema <span class="k">from</span> <span class="s">'./db/schema.ts'</span>;
 
 <span class="k">const</span> db = <span class="f">createClient</span>({ schema, database: <span class="s">'./data/app.db'</span> });

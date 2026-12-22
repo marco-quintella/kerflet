@@ -9,7 +9,7 @@
 
 Docs site: <https://marco-quintella.github.io/kerflet/>.
 
-> Status: v0.3.0 release. v0.1 scope in [docs/v0.1-scope.md](docs/v0.1-scope.md), rules in [docs/design.md](docs/design.md), agent guide in [docs/llms.txt](docs/llms.txt), roadmap in [docs/roadmap.md](docs/roadmap.md).
+> Status: v0.3.1 release. v0.1 scope in [docs/v0.1-scope.md](docs/v0.1-scope.md), rules in [docs/design.md](docs/design.md), agent guide in [docs/llms.txt](docs/llms.txt), roadmap in [docs/roadmap.md](docs/roadmap.md).
 
 ## What Kerflet is
 
@@ -44,7 +44,7 @@ Needs Node 22.18+ on the 22 line, or Node 24+, and ESM.
 mkdir todo-app && cd todo-app
 npm init -y
 npm pkg set type=module
-npm install kerflet
+npm install @mq-dev/kerflet
 ```
 
 Or run `npx kerflet init --dialect sqlite` (or `--dialect postgres`) to create `kerflet.config.ts`, `src/db/schema.ts`, and `migrations/0001_init.sql`, then skip to `kerflet check`.
@@ -52,7 +52,7 @@ Or run `npx kerflet init --dialect sqlite` (or `--dialect postgres`) to create `
 Create `src/db/schema.ts`:
 
 ```ts
-import { defineSchema, table, id, text, integer, boolean, timestamp, index } from 'kerflet/schema';
+import { defineSchema, table, id, text, integer, boolean, timestamp, index } from '@mq-dev/kerflet/schema';
 
 export const users = table('users', {
 	id: id.integer(),
@@ -79,7 +79,7 @@ export default defineSchema({ users, todos });
 Create `kerflet.config.ts`:
 
 ```ts
-import { defineConfig } from 'kerflet/config';
+import { defineConfig } from '@mq-dev/kerflet/config';
 
 export default defineConfig({
 	schema: './src/db/schema.ts',
@@ -103,7 +103,7 @@ Change the schema, then run the same loop. If the change drops or alters an exis
 
 ```ts
 // src/server.ts
-import { createClient } from 'kerflet';
+import { createClient } from '@mq-dev/kerflet';
 import schema from './db/schema.ts';
 
 const db = createClient({ schema, database: './data/app.db' });
@@ -123,7 +123,7 @@ error  KRF3006  database differs from schema
   fix: kerflet migrate create --name add-users-bio
 ```
 
-v0.3.0 supports SQLite through built-in `node:sqlite` and PostgreSQL through `pg`, installed by the app, on Node 22.18+ on the 22 line or 24+, ESM. It keeps zero runtime dependencies for SQLite apps, loads relations up to two levels, and ships `kerflet init` scaffolding. Table counts and numeric aggregates are available as `count({ where? })`, `sum({ column, where? })` and `avg({ column, where? })`. `findMany` and `findOne` accept `select` to return `Pick` rows with only the chosen table columns, without `with`. Inside a `transaction()` callback, `tx.transaction` opens a nested savepoint. `groupBy({ by, aggregates, where? })` returns typed named aggregates. Upsert remains planned for later.
+v0.3.1 supports SQLite through built-in `node:sqlite` and PostgreSQL through `pg`, installed by the app, on Node 22.18+ on the 22 line or 24+, ESM. It keeps zero runtime dependencies for SQLite apps, loads relations up to two levels, and ships `kerflet init` scaffolding. Table counts and numeric aggregates are available as `count({ where? })`, `sum({ column, where? })` and `avg({ column, where? })`. `findMany` and `findOne` accept `select` to return `Pick` rows with only the chosen table columns, without `with`. Inside a `transaction()` callback, `tx.transaction` opens a nested savepoint. `groupBy({ by, aggregates, where? })` returns typed named aggregates. Upsert remains planned for later.
 
 ## Agents
 

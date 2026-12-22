@@ -112,7 +112,7 @@ describe("postgres parity", () => {
 		await resetPublicSchema();
 		const project = makeTempProject();
 		try {
-			project.writeConfig(`import { defineConfig } from "kerflet/config";\nexport default defineConfig({ schema: "./src/db/schema.ts", database: process.env.DATABASE_URL!, migrations: "./migrations", dialect: "postgres" });\n`);
+			project.writeConfig(`import { defineConfig } from "@mq-dev/kerflet/config";\nexport default defineConfig({ schema: "./src/db/schema.ts", database: process.env.DATABASE_URL!, migrations: "./migrations", dialect: "postgres" });\n`);
 			const env = { DATABASE_URL: PG_URL as string };
 			const created = project.cli(["migrate", "create", "--name", "init", "--json"], env);
 			expect(created.status, created.stderr).toBe(0);

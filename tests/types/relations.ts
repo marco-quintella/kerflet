@@ -1,4 +1,4 @@
-import type { InferSelect } from "kerflet";
+import type { InferSelect } from "@mq-dev/kerflet";
 import { db, posts, users } from "./schema.ts";
 import type { Equal, Expect } from "./type-assert.ts";
 

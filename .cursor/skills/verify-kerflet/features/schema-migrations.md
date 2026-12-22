@@ -34,7 +34,7 @@ node "$CLI" migrate status --json
 ## Gotchas
 
 - The project must sit inside `examples/todo-sqlite/data/` (or another folder
-  whose ancestor has `node_modules/kerflet`) so the schema import resolves.
+  whose ancestor has `node_modules/@mq-dev/kerflet`) so the schema import resolves.
   `new-project.sh` handles this.
 - Schema files edited twice in the same process can hit module caching; the CLI
   runs as a fresh process per command, so always invoke it as a subprocess.

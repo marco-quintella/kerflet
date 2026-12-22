@@ -9,7 +9,7 @@ import * as configEntry from "../packages/kerflet/src/config/define.ts";
 
 const ROOT = resolve(fileURLToPath(new URL(".", import.meta.url)), "..");
 const CLI = join(ROOT, "packages", "kerflet", "dist", "cli", "main.js");
-const SCHEMA_SOURCE = `import { defineSchema, id, index, integer, table, text, timestamp } from "kerflet/schema";
+const SCHEMA_SOURCE = `import { defineSchema, id, index, integer, table, text, timestamp } from "@mq-dev/kerflet/schema";
 
 export const users = table("users", {
 \tid: id.integer(),
@@ -20,7 +20,7 @@ export const users = table("users", {
 
 export default defineSchema({ users });
 `;
-const CONFIG_SOURCE = `import { defineConfig } from "kerflet/config";
+const CONFIG_SOURCE = `import { defineConfig } from "@mq-dev/kerflet/config";
 
 export default defineConfig({
 \tschema: "./src/db/schema.ts",

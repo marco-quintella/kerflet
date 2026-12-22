@@ -144,7 +144,7 @@ describe("cli contract", () => {
 	it("exits 1 with a finding when the database cannot be opened (KRF5003)", () => {
 		const project = readyProject();
 		try {
-			project.writeConfig(`import { defineConfig } from "kerflet/config";\n\nexport default defineConfig({\n	schema: "./src/db/schema.ts",\n	database: "src",\n	migrations: "./migrations",\n});\n`);
+			project.writeConfig(`import { defineConfig } from "@mq-dev/kerflet/config";\n\nexport default defineConfig({\n	schema: "./src/db/schema.ts",\n	database: "src",\n	migrations: "./migrations",\n});\n`);
 			const result = project.cli(["migrate", "apply", "--json"]);
 			expect(result.status).toBe(1);
 			expect(findCode(parseEnvelope(result.stdout), "KRF5003").message).toBe("database not reachable");
@@ -158,7 +158,7 @@ describe("cli contract", () => {
 		try {
 			for (const field of ["schema", "database", "migrations"] as const) {
 				project.writeConfig(
-					`import { defineConfig } from "kerflet/config";\n\nexport default defineConfig({ ${field}: "../outside" });\n`,
+					`import { defineConfig } from "@mq-dev/kerflet/config";\n\nexport default defineConfig({ ${field}: "../outside" });\n`,
 				);
 				const result = project.cli(["check", "--json"]);
 				expect(result.status, field).toBe(1);
@@ -176,7 +176,7 @@ describe("cli contract", () => {
 			mkdirSync(join(project.dir, "config"));
 			writeFileSync(
 				join(project.dir, "config", "alt.config.ts"),
-				'import { defineConfig } from "kerflet/config";\n\nexport default defineConfig({\n	schema: "../src/db/schema.ts",\n	database: "../data/app.db",\n	migrations: "../migrations",\n});\n',
+				'import { defineConfig } from "@mq-dev/kerflet/config";\n\nexport default defineConfig({\n	schema: "../src/db/schema.ts",\n	database: "../data/app.db",\n	migrations: "../migrations",\n});\n',
 				"utf8",
 			);
 			const nested = project.cli(["doctor", "--json", "--config", "config/alt.config.ts"]);
@@ -202,11 +202,11 @@ describe("cli contract", () => {
 			];
 			writeFileSync(
 				join(project.dir, "..", "outside.config.ts"),
-				'import { defineConfig } from "kerflet/config";\n\nexport default defineConfig({});\n',
+				'import { defineConfig } from "@mq-dev/kerflet/config";\n\nexport default defineConfig({});\n',
 				"utf8",
 			);
 			project.writeConfig(
-				`import { defineConfig } from "kerflet/config";\n\nexport default defineConfig({ migrations: "${escapedRelative}/outside-migrations" });\n`,
+				`import { defineConfig } from "@mq-dev/kerflet/config";\n\nexport default defineConfig({ migrations: "${escapedRelative}/outside-migrations" });\n`,
 			);
 			for (const args of commands) {
 				const label = args.join(" ");
@@ -233,7 +233,7 @@ describe("cli contract", () => {
 		const project = readyProject();
 		try {
 			project.writeConfig(
-				'import { defineConfig } from "kerflet/config";\n\nexport default defineConfig({ schema: 42 } as never);\n',
+				'import { defineConfig } from "@mq-dev/kerflet/config";\n\nexport default defineConfig({ schema: 42 } as never);\n',
 			);
 			const commands: string[][] = [
 				["check"],
@@ -277,7 +277,7 @@ describe("cli contract", () => {
 		try {
 			symlinkSync(outside, join(project.dir, "linked-migrations"), process.platform === "win32" ? "junction" : "dir");
 			project.writeConfig(
-				'import { defineConfig } from "kerflet/config";\n\nexport default defineConfig({ migrations: "./linked-migrations" });\n',
+				'import { defineConfig } from "@mq-dev/kerflet/config";\n\nexport default defineConfig({ migrations: "./linked-migrations" });\n',
 			);
 			const result = project.cli(["migrate", "create", "--name", "init", "--json"]);
 			expect(result.status).toBe(1);
@@ -295,7 +295,7 @@ describe("cli contract", () => {
 		try {
 			writeFileSync(join(project.dir, "..schema.ts"), DEFAULT_SCHEMA, "utf8");
 			project.writeConfig(
-				'import { defineConfig } from "kerflet/config";\n\nexport default defineConfig({ schema: "./..schema.ts" });\n',
+				'import { defineConfig } from "@mq-dev/kerflet/config";\n\nexport default defineConfig({ schema: "./..schema.ts" });\n',
 			);
 			const result = project.cli(["doctor", "--json"]);
 			expect(result.status).toBe(0);
@@ -310,7 +310,7 @@ describe("cli contract", () => {
 		try {
 			writeFileSync(join(project.dir, "blocked"), "not a directory", "utf8");
 			project.writeConfig(
-				'import { defineConfig } from "kerflet/config";\n\nexport default defineConfig({ migrations: "./blocked/migrations" });\n',
+				'import { defineConfig } from "@mq-dev/kerflet/config";\n\nexport default defineConfig({ migrations: "./blocked/migrations" });\n',
 			);
 			const result = project.cli(["migrate", "create", "--name", "init", "--json"]);
 			expect(result.status).toBe(1);

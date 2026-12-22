@@ -6,6 +6,6 @@
     "start": "node src/script.ts"
   },
   "dependencies": {
-    "kerflet": "workspace:*"
+    "@mq-dev/kerflet": "workspace:*"
   }
 }

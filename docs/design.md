@@ -173,7 +173,7 @@ Proof lives in `tests/types/`. Each rule has a positive fixture and a `@ts-expec
 
 ```ts
 // src/db/schema.ts
-import { defineSchema, table, id, text, integer, boolean, timestamp, json, enumOf, index } from 'kerflet/schema';
+import { defineSchema, table, id, text, integer, boolean, timestamp, json, enumOf, index } from '@mq-dev/kerflet/schema';
 
 const parsePostMeta = (raw: unknown): PostMeta => {
 	if (typeof raw !== 'object' || raw === null) throw new Error('post meta must be an object');
@@ -215,7 +215,7 @@ Rules:
 ## Client API
 
 ```ts
-import { createClient } from 'kerflet';
+import { createClient } from '@mq-dev/kerflet';
 import schema from './db/schema.ts';
 
 const db = createClient({ schema, database: process.env.DATABASE_PATH ?? './data/app.db' });
@@ -261,7 +261,7 @@ Config file at the project root:
 
 ```ts
 // kerflet.config.ts
-import { defineConfig } from 'kerflet/config';
+import { defineConfig } from '@mq-dev/kerflet/config';
 
 export default defineConfig({
 	schema: './src/db/schema.ts',
