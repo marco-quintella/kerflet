@@ -10,7 +10,14 @@ import {
 	validatePaging,
 } from "../../packages/kerflet/src/query/compile.ts";
 import type { QueryPlan } from "../../packages/kerflet/src/query/plan.ts";
-import { boolean, defineSchema, enumOf, id, index, integer, table, text, timestamp } from "../../packages/kerflet/src/schema/index.ts";
+import { boolean, defineSchema, enumOf, id, index, integer, json, table, text, timestamp } from "../../packages/kerflet/src/schema/index.ts";
+
+const parseMeta = (raw: unknown): { tags: string[] } => {
+	if (typeof raw !== "object" || raw === null || !Array.isArray((raw as { tags?: unknown }).tags)) {
+		throw new Error("meta must be { tags: string[] }");
+	}
+	return raw as { tags: string[] };
+};
 
 const model = defineSchema({
 	users: table("users", {
@@ -28,6 +35,7 @@ const model = defineSchema({
 			title: text(),
 			published: boolean().default(false),
 			views: integer().default(0),
+			meta: json(parseMeta).nullable(),
 			createdAt: timestamp().defaultNow(),
 		},
 		[index("posts_author_created_idx", ["authorId", "createdAt"])],
@@ -162,6 +170,40 @@ describe("sql compiler", () => {
 			expect(detail).toContain("title");
 			expect(detail).toContain("numeric");
 		}
+	});
+
+	it("compiles groupBy plans and validates group keys and aggregates", () => {
+		const plan: QueryPlan = {
+			kind: "groupBy",
+			table: "posts",
+			by: ["authorId", "published"],
+			aggregates: [
+				{ name: "rows", kind: "count" },
+				{ name: "total", kind: "sum", column: "views" },
+				{ name: "average", kind: "avg", column: "views" },
+			],
+			where: buildCondition(posts, { authorId: 1 }),
+		};
+		const sqlite = compileSqlite(plan, model);
+		expect(sqlite.sql).toBe(
+			'SELECT "authorId", "published", COUNT(*) AS "rows", SUM("views") AS "total", AVG("views") AS "average" FROM "posts" WHERE "authorId" = ? GROUP BY "authorId", "published"',
+		);
+		expect(sqlite.params).toEqual([1]);
+		const postgres = compilePostgres(plan, model);
+		expect(postgres.sql).toBe(
+			'SELECT "authorId", "published", COUNT(*) AS "rows", SUM("views") AS "total", AVG("views") AS "average" FROM "posts" WHERE "authorId" = $1 GROUP BY "authorId", "published"',
+		);
+		expect(postgres.params).toEqual([1]);
+
+		expect(codeOf(() => compileSqlite({ kind: "groupBy", table: "posts", by: [], aggregates: [{ name: "rows", kind: "count" }] }, model))).toBe("KRF4005");
+		expect(codeOf(() => compileSqlite({ kind: "groupBy", table: "posts", by: ["authorId", "authorId"], aggregates: [{ name: "rows", kind: "count" }] }, model))).toBe("KRF4005");
+		expect(codeOf(() => compileSqlite({ kind: "groupBy", table: "posts", by: ["nope"], aggregates: [{ name: "rows", kind: "count" }] }, model))).toBe("KRF4005");
+		expect(codeOf(() => compileSqlite({ kind: "groupBy", table: "posts", by: ["meta"], aggregates: [{ name: "rows", kind: "count" }] }, model))).toBe("KRF4005");
+		expect(codeOf(() => compileSqlite({ kind: "groupBy", table: "posts", by: ["authorId"], aggregates: [] }, model))).toBe("KRF4005");
+		expect(codeOf(() => compileSqlite({ kind: "groupBy", table: "posts", by: ["authorId"], aggregates: [{ name: "total", kind: "sum", column: "nope" }] }, model))).toBe("KRF4005");
+		expect(codeOf(() => compileSqlite({ kind: "groupBy", table: "posts", by: ["authorId"], aggregates: [{ name: "total", kind: "sum", column: "title" }] }, model))).toBe("KRF4005");
+		expect(codeOf(() => compileSqlite({ kind: "groupBy", table: "posts", by: ["authorId"], aggregates: [{ name: "rows", kind: "count" }, { name: "rows", kind: "count" }] }, model))).toBe("KRF4005");
+		expect(codeOf(() => compileSqlite({ kind: "groupBy", table: "posts", by: ["authorId"], aggregates: [{ name: "authorId", kind: "count" }] }, model))).toBe("KRF4005");
 	});
 
 	it("keeps hostile values out of the SQL text (F12)", () => {

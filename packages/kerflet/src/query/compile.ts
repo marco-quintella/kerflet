@@ -2,7 +2,14 @@ import { placeholder, type Dialect } from "../driver.ts";
 import { encodeValue } from "../codec/codecs.ts";
 import { fail, formatValue } from "../errors.ts";
 import type { ColumnModel, ColumnModelKind, SchemaModel, TableModel } from "../schema/model.ts";
-import type { CompiledSql, Condition, OrderTerm, QueryPlan } from "./plan.ts";
+import type {
+	CompiledSql,
+	Condition,
+	GroupByAggregate,
+	GroupByPlan,
+	OrderTerm,
+	QueryPlan,
+} from "./plan.ts";
 
 export function quoteIdent(name: string): string {
 	return `"${name.replaceAll('"', '""')}"`;
@@ -210,6 +217,238 @@ function push(params: unknown[], dialect: Dialect, value: unknown): string {
 	return placeholder(dialect, params.length);
 }
 
+function isPlainArgumentObject(value: unknown): value is Record<string, unknown> {
+	return typeof value === "object" && value !== null && !Array.isArray(value) && !(value instanceof Date);
+}
+
+function validateGroupByColumns(table: TableModel, by: unknown): ColumnModel[] {
+	if (!Array.isArray(by)) {
+		throw fail("KRF4005", {
+			detail: [
+				`table ${table.name}`,
+				"expected by to be an array of column names",
+				`received ${formatValue(by)}`,
+			],
+			hint: "Pass by as a non-empty array of column names.",
+		});
+	}
+	if (by.length === 0) {
+		throw fail("KRF4005", {
+			detail: [`table ${table.name}`, "groupBy needs at least one group key", "received []"],
+			hint: 'Pass at least one column in by: ["column"].',
+		});
+	}
+	const seen = new Set<string>();
+	const columns: ColumnModel[] = [];
+	for (const entry of by) {
+		if (typeof entry !== "string") {
+			throw fail("KRF4005", {
+				detail: [
+					`table ${table.name}`,
+					"expected by entries to be column name strings",
+					`received ${formatValue(entry)}`,
+				],
+				hint: "Use table column names in by.",
+			});
+		}
+		const column = table.columns.find((candidate) => candidate.name === entry);
+		if (column === undefined) {
+			throw fail("KRF4005", {
+				detail: [`column ${table.name}.${entry}`, "expected a column of the table", "received unknown column"],
+				hint: "Group by columns of the table.",
+			});
+		}
+		if (column.kind === "json") {
+			throw fail("KRF4005", {
+				detail: [
+					`column ${table.name}.${entry}`,
+					"expected a groupable column (json columns cannot be grouped)",
+					"received json column",
+				],
+				hint: "Group by non-json columns.",
+			});
+		}
+		if (seen.has(entry)) {
+			throw fail("KRF4005", {
+				detail: [`column ${table.name}.${entry}`, "expected distinct group key columns", "received duplicate column"],
+				hint: "List each group key column once.",
+			});
+		}
+		seen.add(entry);
+		columns.push(column);
+	}
+	return columns;
+}
+
+function requireNumericColumn(table: TableModel, columnName: unknown, hint?: string): ColumnModel {
+	if (typeof columnName !== "string") {
+		throw fail("KRF4005", {
+			detail: [
+				`table ${table.name}`,
+				"expected a numeric column name",
+				`received ${formatValue(columnName)}`,
+			],
+			...(hint !== undefined ? { hint } : {}),
+		});
+	}
+	const column = table.columns.find((candidate) => candidate.name === columnName);
+	if (column === undefined || (column.kind !== "integer" && column.kind !== "real")) {
+		throw fail("KRF4005", {
+			detail: [
+				`column ${table.name}.${columnName}`,
+				"expected a numeric column (integer or real)",
+				column === undefined ? "received unknown column" : `received ${column.kind} column`,
+			],
+			...(hint !== undefined ? { hint } : {}),
+		});
+	}
+	return column;
+}
+
+function parseGroupByAggregates(
+	table: TableModel,
+	by: readonly string[],
+	aggregates: unknown,
+): GroupByAggregate[] {
+	if (!isPlainArgumentObject(aggregates)) {
+		throw fail("KRF4005", {
+			detail: [
+				`table ${table.name}`,
+				"expected aggregates to be an object of named aggregates",
+				`received ${formatValue(aggregates)}`,
+			],
+			hint: 'Pass aggregates such as { total: { count: true } }.',
+		});
+	}
+	const entries = Object.entries(aggregates);
+	if (entries.length === 0) {
+		throw fail("KRF4005", {
+			detail: [`table ${table.name}`, "groupBy needs at least one aggregate", "received empty aggregates"],
+			hint: "Add at least one named aggregate.",
+		});
+	}
+	const byKeys = new Set(by);
+	const names = new Set<string>();
+	const parsed: GroupByAggregate[] = [];
+	for (const [name, spec] of entries) {
+		if (name.length === 0) {
+			throw fail("KRF4005", {
+				detail: [`table ${table.name}`, "aggregate name cannot be empty", `received ${formatValue(name)}`],
+				hint: "Give each aggregate a non-empty name.",
+			});
+		}
+		if (byKeys.has(name)) {
+			throw fail("KRF4005", {
+				detail: [`table ${table.name}`, `aggregate ${name} collides with a group key`, `received group key ${name}`],
+				hint: "Name each aggregate differently from the group key columns.",
+			});
+		}
+		if (names.has(name)) {
+			throw fail("KRF4005", {
+				detail: [`table ${table.name}`, `aggregate ${name} repeats`, "received duplicate aggregate name"],
+				hint: "Use a distinct name for each aggregate.",
+			});
+		}
+		names.add(name);
+		if (!isPlainArgumentObject(spec)) {
+			throw fail("KRF4005", {
+				detail: [
+					`table ${table.name}`,
+					`aggregate ${name}`,
+					"expected { count: true }, { sum: column } or { avg: column }",
+					`received ${formatValue(spec)}`,
+				],
+				hint: 'Use { count: true }, { sum: "column" } or { avg: "column" }.',
+			});
+		}
+		const keys = Object.keys(spec);
+		const key = keys[0];
+		if (keys.length !== 1 || key === undefined) {
+			throw fail("KRF4005", {
+				detail: [
+					`table ${table.name}`,
+					`aggregate ${name}`,
+					"expected exactly one of count, sum or avg",
+					`received ${formatValue(spec)}`,
+				],
+				hint: 'Use exactly one of { count: true }, { sum: "column" } or { avg: "column" }.',
+			});
+		}
+		if (key === "count") {
+			if (spec.count !== true) {
+				throw fail("KRF4005", {
+					detail: [
+						`table ${table.name}`,
+						`aggregate ${name}`,
+						"expected count to be true",
+						`received ${formatValue(spec.count)}`,
+					],
+					hint: "Use { count: true } to count rows.",
+				});
+			}
+			parsed.push({ name, kind: "count" });
+			continue;
+		}
+		if (key === "sum" || key === "avg") {
+			const hint = `Use { ${key}: "column" } with an integer or real column.`;
+			const value = spec[key];
+			if (typeof value !== "string") {
+				throw fail("KRF4005", {
+					detail: [
+						`table ${table.name}`,
+						`aggregate ${name}`,
+						`expected ${key} to be a column name`,
+						`received ${formatValue(value)}`,
+					],
+					hint,
+				});
+			}
+			const column = requireNumericColumn(table, value, hint);
+			parsed.push({ name, kind: key, column: column.name });
+			continue;
+		}
+		throw fail("KRF4005", {
+			detail: [
+				`table ${table.name}`,
+				`aggregate ${name}`,
+				"expected one of count, sum or avg",
+				`received ${formatValue(key)}`,
+			],
+			hint: 'Use { count: true }, { sum: "column" } or { avg: "column" }.',
+		});
+	}
+	return parsed;
+}
+
+export function buildGroupByPlan(table: TableModel, args: unknown): GroupByPlan {
+	if (!isPlainArgumentObject(args)) {
+		throw fail("KRF4005", {
+			detail: [`table ${table.name}`, "groupBy takes an argument object", `received ${formatValue(args)}`],
+			hint: 'Call groupBy({ by: ["column"], aggregates: { total: { count: true } } }).',
+		});
+	}
+	for (const [key, value] of Object.entries(args)) {
+		if (value === undefined) continue;
+		if (key !== "by" && key !== "aggregates" && key !== "where") {
+			throw fail("KRF4005", {
+				detail: [`table ${table.name}`, `groupBy does not accept ${key}`, `received ${formatValue(value)}`],
+				hint: "groupBy accepts by, aggregates and where only.",
+			});
+		}
+	}
+	const columns = validateGroupByColumns(table, args.by);
+	const by = columns.map((column) => column.name);
+	const aggregates = parseGroupByAggregates(table, by, args.aggregates);
+	const where = args.where === undefined ? undefined : buildCondition(table, args.where);
+	return {
+		kind: "groupBy",
+		table: table.name,
+		by,
+		aggregates,
+		...(where !== undefined ? { where } : {}),
+	};
+}
+
 function compileCondition(condition: Condition, params: unknown[], dialect: Dialect): string {
 	switch (condition.op) {
 		case "cmp": {
@@ -371,19 +610,82 @@ export function compilePlan(
 		}
 		case "sum":
 		case "avg": {
-			const column = table.columns.find((candidate) => candidate.name === plan.column);
-			if (column === undefined || (column.kind !== "integer" && column.kind !== "real")) {
-				throw fail("KRF4005", {
-					detail: [
-						`column ${table.name}.${plan.column}`,
-						"expected a numeric column (integer or real)",
-						column === undefined ? "received unknown column" : `received ${column.kind} column`,
-					],
-				});
-			}
+			const column = requireNumericColumn(table, plan.column);
 			const fn = plan.kind === "sum" ? "SUM" : "AVG";
 			let sql = `SELECT ${fn}(${quoteIdent(column.name)}) AS "value" FROM ${quoteIdent(table.name)}`;
 			sql += whereClause(plan.where, params, false, dialect);
+			return { sql, params };
+		}
+		case "groupBy": {
+			const byColumns = validateGroupByColumns(table, plan.by);
+			if (!Array.isArray(plan.aggregates) || plan.aggregates.length === 0) {
+				throw fail("KRF4005", {
+					detail: [`table ${table.name}`, "groupBy needs at least one aggregate", "received empty aggregates"],
+					hint: "Add at least one named aggregate.",
+				});
+			}
+			const selectParts = byColumns.map((column) => quoteIdent(column.name));
+			const names = new Set<string>();
+			const byNames = new Set(byColumns.map((column) => column.name));
+			for (const rawAggregate of plan.aggregates as readonly unknown[]) {
+				if (!isPlainArgumentObject(rawAggregate)) {
+					throw fail("KRF4005", {
+						detail: [
+							`table ${table.name}`,
+							"expected an aggregate { name, kind, column? }",
+							`received ${formatValue(rawAggregate)}`,
+						],
+						hint: 'Use count, sum or avg aggregates with unique names.',
+					});
+				}
+				const name = rawAggregate.name;
+				const kind = rawAggregate.kind;
+				if (typeof name !== "string" || name.length === 0) {
+					throw fail("KRF4005", {
+						detail: [`table ${table.name}`, "aggregate name must be a non-empty string", `received ${formatValue(name)}`],
+						hint: "Give each aggregate a non-empty name.",
+					});
+				}
+				if (names.has(name)) {
+					throw fail("KRF4005", {
+						detail: [`table ${table.name}`, `aggregate ${name} repeats`, "received duplicate aggregate name"],
+						hint: "Use a distinct name for each aggregate.",
+					});
+				}
+				if (byNames.has(name)) {
+					throw fail("KRF4005", {
+						detail: [`table ${table.name}`, `aggregate ${name} collides with a group key`, `received group key ${name}`],
+						hint: "Name each aggregate differently from the group key columns.",
+					});
+				}
+				names.add(name);
+				if (kind === "count") {
+					selectParts.push(`COUNT(*) AS ${quoteIdent(name)}`);
+					continue;
+				}
+				if (kind === "sum" || kind === "avg") {
+					const column = requireNumericColumn(
+						table,
+						rawAggregate.column,
+						`Use an integer or real column in ${kind}.`,
+					);
+					const fn = kind === "sum" ? "SUM" : "AVG";
+					selectParts.push(`${fn}(${quoteIdent(column.name)}) AS ${quoteIdent(name)}`);
+					continue;
+				}
+				throw fail("KRF4005", {
+					detail: [
+						`table ${table.name}`,
+						`aggregate ${name}`,
+						"expected kind count, sum or avg",
+						`received ${formatValue(kind)}`,
+					],
+					hint: 'Use count, sum or avg aggregates.',
+				});
+			}
+			let sql = `SELECT ${selectParts.join(", ")} FROM ${quoteIdent(table.name)}`;
+			sql += whereClause(plan.where, params, false, dialect);
+			sql += ` GROUP BY ${byColumns.map((column) => quoteIdent(column.name)).join(", ")}`;
 			return { sql, params };
 		}
 	}

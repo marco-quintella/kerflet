@@ -7,6 +7,7 @@ import {
 	index,
 	integer,
 	json,
+	real,
 	table,
 	text,
 	timestamp,
@@ -55,6 +56,7 @@ const schema = defineSchema({
 			authorId: integer().references("users", { onDelete: "cascade" }),
 			title: text(),
 			views: integer().default(0),
+			rating: real().nullable(),
 			published: boolean().default(false),
 			meta: json(parsePostMeta).nullable(),
 			createdAt: timestamp().defaultNow(),
@@ -235,6 +237,93 @@ describe("postgres parity", () => {
 			expect(await db.posts.avg({ column: "views" })).toBe(4.5);
 			expect(await db.posts.sum({ column: "views", where: { authorId: 999999 } })).toBeNull();
 			expect(await db.posts.avg({ column: "views", where: { authorId: 999999 } })).toBeNull();
+		} finally {
+			await db.close();
+		}
+	});
+
+	postgresIt("groups rows with typed number and null aggregates on PostgreSQL", async () => {
+		await resetPublicSchema();
+		const sql = emitMigrationSql(diffModels(emptySchemaModel(), schema.model), schema.model, "postgres");
+		const setup = openPostgresDriver(PG_URL as string);
+		try {
+			await setup.exec(sql);
+		} finally {
+			await setup.close();
+		}
+		const db = createClient({ schema, database: PG_URL as string, dialect: "postgres" });
+		try {
+			expect(
+				await db.posts.groupBy({
+					by: ["authorId"],
+					aggregates: { rows: { count: true } },
+				}),
+			).toEqual([]);
+
+			const ada = await db.users.insert({ email: testEmail("ada"), name: "Ada" });
+			const bob = await db.users.insert({ email: testEmail("bob"), name: "Bob", bio: "Bob bio" });
+			await db.posts.insert({ authorId: ada.id, title: "First", views: 10, published: true, rating: 4 });
+			await db.posts.insert({ authorId: ada.id, title: "Second", views: 5, published: false });
+			await db.posts.insert({ authorId: bob.id, title: "Third", views: 0 });
+
+			const grouped = await db.posts.groupBy({
+				by: ["authorId"],
+				aggregates: {
+					rows: { count: true },
+					total: { sum: "views" },
+					average: { avg: "views" },
+					ratingTotal: { sum: "rating" },
+					ratingAverage: { avg: "rating" },
+				},
+			});
+			const adaGroup = grouped.find((row) => row.authorId === ada.id)!;
+			expect(adaGroup).toEqual({
+				authorId: ada.id,
+				rows: 2,
+				total: 15,
+				average: 7.5,
+				ratingTotal: 4,
+				ratingAverage: 4,
+			});
+			expect(typeof adaGroup.average).toBe("number");
+			expect(typeof adaGroup.rows).toBe("number");
+			const bobGroup = grouped.find((row) => row.authorId === bob.id)!;
+			expect(bobGroup).toEqual({
+				authorId: bob.id,
+				rows: 1,
+				total: 0,
+				average: 0,
+				ratingTotal: null,
+				ratingAverage: null,
+			});
+
+			const filtered = await db.posts.groupBy({
+				by: ["authorId"],
+				aggregates: { rows: { count: true }, total: { sum: "views" } },
+				where: { authorId: ada.id },
+			});
+			expect(filtered).toEqual([{ authorId: ada.id, rows: 2, total: 15 }]);
+
+			const byBio = await db.users.groupBy({
+				by: ["bio"],
+				aggregates: { n: { count: true } },
+			});
+			expect(byBio).toHaveLength(2);
+			expect(byBio.find((row) => row.bio === null)).toEqual({ bio: null, n: 1 });
+			expect(byBio.find((row) => row.bio === "Bob bio")).toEqual({ bio: "Bob bio", n: 1 });
+
+			await expect(
+				db.posts.groupBy({
+					by: ["authorId"],
+					aggregates: { total: { sum: "title" } },
+				} as never),
+			).rejects.toMatchObject({ code: "KRF4005" });
+			await expect(
+				db.posts.groupBy({
+					by: ["meta"],
+					aggregates: { rows: { count: true } },
+				} as never),
+			).rejects.toMatchObject({ code: "KRF4005" });
 		} finally {
 			await db.close();
 		}

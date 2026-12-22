@@ -165,6 +165,7 @@ Types are derived from the schema module through `defineSchema`. The exported he
 | `with` | Keys are relation names of that table. Nested keys are errors. Forward relation is `Target \| null` when the key column is nullable. Inverse relation is `Target[]`. |
 | `update` `data` | At least one writable column. `id` is not writable. |
 | `select` | Keys are table columns set to `true`. `findMany` returns `Pick<InferSelect<Table>, selected keys>[]`; `findOne` returns `Pick<...> \| null`. Unknown columns, empty objects, non-`true` values and `select` with `with` are errors. `select: undefined` counts as absent. |
+| `groupBy` | `by` is a non-empty array of distinct non-json table columns. `aggregates` is a non-empty object of unique names that cannot collide with `by`; each value is `{ count: true }`, `{ sum: numeric column }` or `{ avg: numeric column }`. Returns `Pick<InferSelect<Table>, by keys> & named aggregate values` rows with count as `number` and sum/avg as `number \| null`. Empty keys or aggregates, unknown or json keys, non-numeric sum/avg columns, extra keys and collisions are errors. |
 
 Proof lives in `tests/types/`. Each rule has a positive fixture and a `@ts-expect-error` fixture. The acceptance script removes each marker one at a time and requires `tsc` to fail.
 
@@ -231,6 +232,7 @@ const db = createClient({ schema, database: process.env.DATABASE_PATH ?? './data
 | `db.users.count({ where? })` | `Promise<number>`, all rows when `where` is omitted |
 | `db.posts.sum({ column, where? })` | `Promise<number \| null>`, numeric `integer` or `real` column, null when no rows match or every value is null |
 | `db.posts.avg({ column, where? })` | `Promise<number \| null>`, numeric `integer` or `real` column, null when no rows match or every value is null |
+| `db.posts.groupBy({ by, aggregates, where? })` | `Promise<Array<Pick<Row, by columns> & named aggregate values>>`, count is `number`, sum and avg are `number \| null`, row order unspecified |
 | `db.transaction(async (tx) => result)` | `Promise<typeof result>` |
 | `tx.transaction(async (inner) => result)` | `Promise<typeof result>`, a SQL `SAVEPOINT` inside the open transaction |
 | `db.sql\`...\`.all()` / `.get()` / `.run()` | `Promise<unknown[]>`, `Promise<unknown>`, `Promise<{ changes: number }>` |
@@ -239,6 +241,8 @@ const db = createClient({ schema, database: process.env.DATABASE_PATH ?? './data
 `tx` has the same table and `sql` methods as `db`.
 
 `select` narrows table columns on `findMany` and `findOne`. Keys are column names whose value is `true`. `{}`, unknown columns, `false` or `undefined` values, and combining `select` with `with` are compile errors and `KRF4005` runtime errors; `select: undefined` counts as absent. `where`, `orderBy`, `limit` and `offset` still operate on every table column, and the SQL selects only the requested columns. Selected rows use the same column codecs as full rows; an invalid stored selected value throws `KRF4004` with table, column, expected and received, plus the row id only when `id` was selected.
+
+`groupBy` groups rows by one or more non-json table columns named in `by` and computes named `count`, `sum` and `avg` aggregates. `by` is a non-empty array of distinct table column names; nullable keys include a null group. `aggregates` is a non-empty map whose names cannot collide with `by`; each value is exactly `{ count: true }`, `{ sum: "column" }` or `{ avg: "column" }` on integer or real columns. `where` filters rows before grouping with the existing where grammar. Result rows contain only the group keys and named aggregates, in unspecified order. Count counts every row in the group; sum and avg ignore nulls and return null when every value in the group is null. PostgreSQL results convert count, sum and avg values to numbers or null. Invalid arguments, keys or aggregates throw `KRF4005`. `groupBy` does not accept `orderBy`, `limit`, `offset`, `having`, `with`, `select` or distinct.
 
 Transactions:
 
@@ -370,7 +374,7 @@ error  KRF3006  database differs from schema
 | Nested transactions and savepoints | Shipped | `tx.transaction` uses a SQL `SAVEPOINT`; calling `db.transaction` inside a callback stays `KRF4003`. |
 | Natural and composite primary keys | Later | One `id` column per table keeps ids, relations, and types simple. |
 | `select` narrowing | Shipped | Table-column projection on `findMany` and `findOne`; relation selection is not included, and `select` cannot combine with `with`. |
-| `groupBy` | Later | `count({ where? })`, `sum({ column, where? })` and `avg({ column, where? })` cover row counts and numeric aggregates. `groupBy` remains later. |
+| `groupBy` ordering, paging, `having`, `select` and `with` | Later | `groupBy` ships for `by`, `aggregates` and `where`. `orderBy`, `limit`, `offset`, `having`, `select`, `with` and distinct remain later. |
 | Postgres driver | Shipped in v0.2 | App-installed `pg`, same typed surface, migrations, introspection, check and CLI. |
 | `kerflet init` scaffolding | Shipped in v0.2 | Creates config, schema, first migration and validates for SQLite or PostgreSQL. |
 | Agent evaluation harness | v0.2 | Task runner and report live in `bench/agent-eval`. |

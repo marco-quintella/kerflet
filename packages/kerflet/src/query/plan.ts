@@ -60,6 +60,18 @@ export type AggregatePlan = {
 	readonly where?: Condition;
 };
 
+export type GroupByAggregate =
+	| { readonly name: string; readonly kind: "count" }
+	| { readonly name: string; readonly kind: "sum" | "avg"; readonly column: string };
+
+export type GroupByPlan = {
+	readonly kind: "groupBy";
+	readonly table: string;
+	readonly by: readonly string[];
+	readonly aggregates: readonly GroupByAggregate[];
+	readonly where?: Condition;
+};
+
 export type QueryPlan =
 	| SelectPlan
 	| InsertPlan
@@ -67,7 +79,8 @@ export type QueryPlan =
 	| UpdatePlan
 	| DeletePlan
 	| CountPlan
-	| AggregatePlan;
+	| AggregatePlan
+	| GroupByPlan;
 
 export interface CompiledSql {
 	readonly sql: string;

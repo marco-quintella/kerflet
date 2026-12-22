@@ -196,6 +196,229 @@ describe("client runtime", () => {
 		});
 	});
 
+	it("groups rows with named count, sum and avg aggregates, null handling and where filters", async () => {
+		await withClient(async ({ db }) => {
+			expect(
+				await db.posts.groupBy({
+					by: ["authorId"],
+					aggregates: { rows: { count: true } },
+				}),
+			).toEqual([]);
+
+			const { adaId, bobId } = await seed(db);
+			const grouped = await db.posts.groupBy({
+				by: ["authorId"],
+				aggregates: {
+					rows: { count: true },
+					total: { sum: "views" },
+					average: { avg: "views" },
+				},
+			});
+			expect(grouped.toSorted((a, b) => a.authorId - b.authorId)).toEqual([
+				{ authorId: adaId, rows: 2, total: 15, average: 7.5 },
+				{ authorId: bobId, rows: 1, total: null, average: null },
+			]);
+			expect(Object.keys(grouped[0]!).toSorted()).toEqual(["authorId", "average", "rows", "total"]);
+
+			const filtered = await db.posts.groupBy({
+				by: ["authorId"],
+				aggregates: { rows: { count: true }, total: { sum: "views" } },
+				where: { authorId: adaId },
+			});
+			expect(filtered).toEqual([{ authorId: adaId, rows: 2, total: 15 }]);
+			expect(
+				await db.posts.groupBy({
+					by: ["authorId"],
+					aggregates: { rows: { count: true } },
+					where: { authorId: 999 },
+				}),
+			).toEqual([]);
+
+			await db.posts.insert({ authorId: bobId, title: "Mixed", views: 0 });
+			const mixed = await db.posts.groupBy({
+				by: ["authorId"],
+				aggregates: { rows: { count: true }, total: { sum: "views" }, average: { avg: "views" } },
+				where: { authorId: bobId },
+			});
+			expect(mixed).toEqual([{ authorId: bobId, rows: 2, total: 0, average: 0 }]);
+		});
+	});
+
+	it("groups by multiple columns, nullable keys and decodes group key codecs", async () => {
+		await withClient(async ({ db }) => {
+			const { adaId, bobId } = await seed(db);
+			const byPublished = await db.posts.groupBy({
+				by: ["authorId", "published"],
+				aggregates: { rows: { count: true }, total: { sum: "views" }, average: { avg: "views" } },
+			});
+			expect(
+				byPublished.toSorted((a, b) => (a.authorId - b.authorId) || (Number(a.published) - Number(b.published))),
+			).toEqual([
+				{ authorId: adaId, published: false, rows: 1, total: 10, average: 10 },
+				{ authorId: adaId, published: true, rows: 1, total: 5, average: 5 },
+				{ authorId: bobId, published: false, rows: 1, total: null, average: null },
+			]);
+
+			await db.users.insert({ email: testEmail("carol"), name: "Carol", bio: "Carol bio" });
+			const byBio = await db.users.groupBy({
+				by: ["bio"],
+				aggregates: { n: { count: true } },
+			});
+			expect(byBio).toHaveLength(2);
+			expect(byBio.find((row) => row.bio === null)).toEqual({ bio: null, n: 2 });
+			expect(byBio.find((row) => row.bio === "Carol bio")).toEqual({ bio: "Carol bio", n: 1 });
+
+			const created = new Date("2024-01-02T03:04:05.000Z");
+			const dated = await db.posts.insert({
+				authorId: adaId,
+				title: "Dated",
+				views: 4,
+				createdAt: created,
+			});
+			const byKey = await db.posts.groupBy({
+				by: ["id", "createdAt"],
+				aggregates: { n: { count: true }, total: { sum: "views" } },
+			});
+			const datedRow = byKey.find((row) => row.id === dated.id);
+			expect(datedRow).toBeDefined();
+			expect(datedRow!.createdAt).toBeInstanceOf(Date);
+			expect(datedRow!.createdAt.getTime()).toBe(created.getTime());
+			expect(datedRow!.n).toBe(1);
+			expect(datedRow!.total).toBe(4);
+			expect(Object.keys(datedRow!).toSorted()).toEqual(["createdAt", "id", "n", "total"]);
+		});
+	});
+
+	it("runs groupBy inside transactions and nested savepoints", async () => {
+		await withClient(async ({ db }) => {
+			const { adaId, bobId } = await seed(db);
+			const result = await db.transaction(async (tx) => {
+				await tx.posts.insert({ authorId: adaId, title: "Fourth", views: 20 });
+				const inner = await tx.transaction(async (innerTx) => {
+					await innerTx.posts.insert({ authorId: bobId, title: "Fifth", views: 5 });
+					return innerTx.posts.groupBy({
+						by: ["authorId"],
+						aggregates: { rows: { count: true }, total: { sum: "views" } },
+					});
+				});
+				const outer = await tx.posts.groupBy({
+					by: ["authorId"],
+					aggregates: { rows: { count: true }, total: { sum: "views" } },
+				});
+				return { inner, outer };
+			});
+			const expected = [
+				{ authorId: adaId, rows: 3, total: 35 },
+				{ authorId: bobId, rows: 2, total: 5 },
+			];
+			expect(result.inner.toSorted((a, b) => a.authorId - b.authorId)).toEqual(expected);
+			expect(result.outer.toSorted((a, b) => a.authorId - b.authorId)).toEqual(expected);
+			expect(
+				(await db.posts.groupBy({
+					by: ["authorId"],
+					aggregates: { rows: { count: true }, total: { sum: "views" } },
+				})).toSorted((a, b) => a.authorId - b.authorId),
+			).toEqual(expected);
+		});
+	});
+
+	it("rejects invalid groupBy arguments, keys, aggregates and collisions with KRF4005", async () => {
+		await withClient(async ({ db }) => {
+			const reject = async (args: unknown, detail: string): Promise<KerfletError> => {
+				const error = await rejectsWithCode(db.posts.groupBy(args as never), "KRF4005");
+				expect(error.detail.join(" ")).toContain(detail);
+				expect(error.hint).not.toBe("");
+				return error;
+			};
+			await reject(null, "argument object");
+			await reject("by", "argument object");
+			await reject([], "argument object");
+			await reject({}, "expected by to be an array");
+			await reject({ by: "authorId", aggregates: { rows: { count: true } } }, "expected by to be an array");
+			await reject({ by: [], aggregates: { rows: { count: true } } }, "at least one group key");
+			await reject({ by: ["nope"], aggregates: { rows: { count: true } } }, "posts.nope");
+			await reject({ by: ["meta"], aggregates: { rows: { count: true } } }, "json");
+			await reject({ by: ["authorId", "authorId"], aggregates: { rows: { count: true } } }, "duplicate");
+			await reject({ by: ["authorId", 1], aggregates: { rows: { count: true } } }, "column name strings");
+			await reject({ by: ["authorId"] }, "aggregates");
+			await reject({ by: ["authorId"], aggregates: null }, "aggregates");
+			await reject({ by: ["authorId"], aggregates: [] }, "aggregates");
+			await reject({ by: ["authorId"], aggregates: {} }, "at least one aggregate");
+			await reject(
+				{ by: ["authorId"], aggregates: { authorId: { count: true } } },
+				"collides",
+			);
+			await reject({ by: ["authorId"], aggregates: { rows: null } }, "aggregate rows");
+			await reject({ by: ["authorId"], aggregates: { rows: [] } }, "aggregate rows");
+			await reject({ by: ["authorId"], aggregates: { rows: {} } }, "exactly one");
+			await reject(
+				{ by: ["authorId"], aggregates: { rows: { count: true, sum: "views" } } },
+				"exactly one",
+			);
+			await reject(
+				{ by: ["authorId"], aggregates: { rows: { count: true, extra: true } } },
+				"exactly one",
+			);
+			await reject(
+				{ by: ["authorId"], aggregates: { rows: { count: false } } },
+				"count to be true",
+			);
+			await reject(
+				{ by: ["authorId"], aggregates: { rows: { count: 1 } } },
+				"count to be true",
+			);
+			const nonNumeric = await reject(
+				{ by: ["authorId"], aggregates: { rows: { sum: "title" } } },
+				"posts.title",
+			);
+			expect(nonNumeric.detail.join(" ")).toContain("numeric");
+			await reject({ by: ["authorId"], aggregates: { rows: { sum: "nope" } } }, "posts.nope");
+			await reject({ by: ["authorId"], aggregates: { rows: { avg: "title" } } }, "posts.title");
+			await reject(
+				{ by: ["authorId"], aggregates: { rows: { sum: "views", avg: "views" } } },
+				"exactly one",
+			);
+			await reject(
+				{ by: ["authorId"], aggregates: { rows: { sum: 1 } } },
+				"expected sum to be a column name",
+			);
+			await reject(
+				{ by: ["authorId"], aggregates: { rows: { avg: true } } },
+				"expected avg to be a column name",
+			);
+			await reject(
+				{ by: ["authorId"], aggregates: { rows: { min: "views" } } },
+				"one of count, sum or avg",
+			);
+			for (const key of ["orderBy", "limit", "offset", "having", "with", "select", "distinct"]) {
+				await reject(
+					{
+						by: ["authorId"],
+						aggregates: { rows: { count: true } },
+						[key]: key === "limit" || key === "offset" ? 1 : true,
+					},
+					`does not accept ${key}`,
+				);
+			}
+			await rejectsWithCode(
+				db.posts.groupBy({
+					by: ["authorId"],
+					aggregates: { rows: { count: true } },
+					where: { nope: 1 } as never,
+				}),
+				"KRF4005",
+			);
+			await rejectsWithCode(
+				db.posts.groupBy({
+					by: ["authorId"],
+					aggregates: { rows: { count: true } },
+					where: {} as never,
+				}),
+				"KRF4001",
+			);
+		});
+	});
+
 	it("selects exact table columns and parses their codecs on findMany and findOne", async () => {
 		await withClient(async ({ db }) => {
 			const user = await db.users.insert({ email: testEmail("ada"), name: "Ada" });
