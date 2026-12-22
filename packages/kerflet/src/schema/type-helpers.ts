@@ -117,6 +117,50 @@ export type OrderTerm<TD> = TD extends TableDefinition<any, infer C>
 
 export type OrderBy<TD> = readonly OrderTerm<TD>[];
 
+export type GroupKey<TD> = TD extends TableDefinition<any, infer C> ? OrderableKeys<C> : never;
+
+export type AggregateSpec<TD> =
+	| { readonly count: true; readonly sum?: never; readonly avg?: never }
+	| { readonly count?: never; readonly sum: NumericColumn<TD>; readonly avg?: never }
+	| { readonly count?: never; readonly sum?: never; readonly avg: NumericColumn<TD> };
+
+export type AggregateValue<V> = V extends { readonly count: true }
+	? number
+	: V extends { readonly sum: string } | { readonly avg: string }
+		? number | null
+		: never;
+
+type ValidAggregate<TD, V> = V extends { readonly count: unknown }
+	? keyof V extends "count"
+		? V extends { readonly count: true }
+			? V
+			: never
+		: never
+	: V extends { readonly sum: unknown }
+		? keyof V extends "sum"
+			? V extends { readonly sum: NumericColumn<TD> }
+				? V
+				: never
+			: never
+		: V extends { readonly avg: unknown }
+			? keyof V extends "avg"
+				? V extends { readonly avg: NumericColumn<TD> }
+					? V
+					: never
+				: never
+			: never;
+
+export type ValidateGroupByAggregates<TD, By extends readonly string[], Agg> = [keyof Agg] extends [never]
+	? never
+	: { readonly [K in keyof Agg]: K extends By[number] ? never : ValidAggregate<TD, Agg[K]> };
+
+export type GroupByResult<TD, By extends readonly string[], Agg> = Pick<
+	InferSelect<TD>,
+	Extract<By[number], keyof InferSelect<TD>>
+> & {
+	-readonly [K in keyof Agg]: AggregateValue<Agg[K]>;
+};
+
 type WritableKeys<C> = { [K in keyof C]: ColIsId<C[K]> extends true ? never : K }[keyof C];
 
 export type UpdateData<TD> = TD extends TableDefinition<infer N, infer C>

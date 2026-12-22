@@ -14,6 +14,7 @@ Read this page instead of the source. Every public export is named here.
 - JSON columns need a parser at schema time and cannot be used in where or orderBy.
 - with loads up to two relation levels. A third level is a compile error and KRF4002 at runtime.
 - select narrows table columns on findMany and findOne. Keys are columns set to true; select cannot combine with with, and select: undefined counts as absent.
+- groupBy groups by non-json table columns with named count, sum and avg aggregates. by is a non-empty array of distinct column names; aggregates is a non-empty map of unique names that cannot collide with by, each { count: true }, { sum: "integer or real column" } or { avg: "integer or real column" }. Results contain only by columns and aggregate names, in unspecified order. Nullable keys preserve null groups. Count counts every row; sum and avg ignore nulls and return null when every value in a group is null. PostgreSQL values are converted to numbers or null. Invalid arguments, keys or aggregates fail with KRF4005. orderBy, limit, offset, having, with, select and distinct are not accepted.
 - Paging needs orderBy: limit or offset requires orderBy, and offset requires limit.
 - Raw sql templates use ? on SQLite and $1..$n on PostgreSQL; write ${value} in the template, never a placeholder.
 - Timestamp filters and defaults take Date objects. Booleans are booleans, not 0 or 1.
@@ -35,7 +36,7 @@ Exports: defineSchema, table, id, text, integer, real, boolean, timestamp, json,
 
 ## Client entry point: kerflet
 
-Exports: createClient, KerfletError, ERROR_MESSAGES, docsUrl. Type helpers: InferSelect, InferInsert, TableId, Client, QueryClient, RawQuery, TableApi, AggregateArgs, NumericColumn, BrandedId, BrandedIdInput, ClientOptions.
+Exports: createClient, KerfletError, ERROR_MESSAGES, docsUrl. Type helpers: InferSelect, InferInsert, TableId, Client, QueryClient, RawQuery, TableApi, AggregateArgs, GroupByArgs, GroupKey, AggregateSpec, AggregateValue, GroupByResult, NumericColumn, BrandedId, BrandedIdInput, ClientOptions.
 
 const db = createClient({ schema, database: "./data/app.db" });
 
@@ -50,12 +51,14 @@ For PostgreSQL pass dialect: "postgres" and a postgres:// URL as database. Insta
 - db.<table>.count({ where? }) returns a Promise<number>. Omit where to count every row.
 - db.<table>.sum({ column, where? }) returns a Promise<number | null>. column must be an integer or real column. Omit where to aggregate every row. Returns null when no rows match or every value is null; null column values are ignored.
 - db.<table>.avg({ column, where? }) returns a Promise<number | null>. column must be an integer or real column. Omit where to aggregate every row. Returns null when no rows match or every value is null; null column values are ignored.
+- db.<table>.groupBy({ by, aggregates, where? }) returns Promise<Array<Pick<Row, by[number]> & named aggregates>>. by is a non-empty array of distinct non-json column names. aggregates is a non-empty map of named { count: true }, { sum: "integer or real column" } or { avg: "integer or real column" }; names cannot collide with by. where filters before grouping with the existing where grammar. Rows contain only by columns and named aggregates, in unspecified order; count is a number and sum/avg are numbers or null. Count counts every row including nulls; sum and avg ignore nulls and return null when every value in a group is null. Count and sum/avg values arrive as numbers or null on PostgreSQL too. Invalid arguments, keys or aggregates fail with KRF4005. orderBy, limit, offset, having, with, select and distinct are not accepted.
 - db.<table>.findMany({ where: { authorId, title: { like: "%a%" } }, orderBy: [{ createdAt: "desc" }, { id: "asc" }], limit: 20, offset: 0, with: { author: true } })
 - const titles = await db.posts.findMany({ select: { id: true, title: true }, where: { published: true }, orderBy: [{ createdAt: "desc" }] }); returns only id and title as Pick<Post, "id" | "title"> rows. select keys are table columns with value true; empty select, unknown columns, non-true values and select with with fail with KRF4005; select: undefined counts as absent. where, orderBy and paging still use unselected columns.
 - const one = await db.posts.findOne({ where: { id: postId }, select: { title: true, published: true } }); returns Pick<Post, "title" | "published"> | null.
 - const publishedCount = await db.posts.count({ where: { published: true } });
 - const totalViews = await db.posts.sum({ column: "views", where: { published: true } });
 - const averageViews = await db.posts.avg({ column: "views" });
+- const byAuthor = await db.posts.groupBy({ by: ["authorId"], aggregates: { posts: { count: true }, totalViews: { sum: "views" }, averageViews: { avg: "views" } }, where: { published: true } }); returns { authorId, posts, totalViews, averageViews } rows without keys such as title or published, in unspecified order.
 - where: column equality, null on nullable columns, { in: [...] }, { notIn: [...] }, { like: "pattern" } on text, { gt | gte | lt | lte } on integer, real and timestamp, and { or: [where, ...] }. Top-level keys are ANDed.
 - orderBy: array of single-key objects { column: "asc" | "desc" }.
 - db.transaction(async (tx) => result) runs BEGIN IMMEDIATE on SQLite or BEGIN on PostgreSQL, commits on resolve, rolls back on throw.

@@ -1,5 +1,8 @@
 import type { Schema } from "../schema/define.ts";
 import type {
+	AggregateSpec,
+	GroupByResult,
+	GroupKey,
 	InferInsert,
 	InferSelect,
 	NumericColumn,
@@ -9,6 +12,7 @@ import type {
 	SelectedResult,
 	TablesOfSchema,
 	UpdateData,
+	ValidateGroupByAggregates,
 	Where,
 	WithArg,
 	WithParam,
@@ -34,6 +38,16 @@ export type AggregateArgs<TD> = {
 	readonly where?: Where<TD>;
 };
 
+export type GroupByArgs<
+	TD,
+	By extends readonly [GroupKey<TD>, ...GroupKey<TD>[]],
+	Agg extends Record<string, AggregateSpec<TD>>,
+> = {
+	readonly by: By;
+	readonly aggregates: Agg & ValidateGroupByAggregates<TD, By, Agg>;
+	readonly where?: Where<TD>;
+};
+
 export interface TableApi<TD, TBL> {
 	findMany<S extends SelectArg<TD>>(
 		args: FindManyBase<TD> & { readonly select: S & SelectCheck<TD, S>; readonly with?: undefined },
@@ -54,6 +68,10 @@ export interface TableApi<TD, TBL> {
 	count(args?: { readonly where?: Where<TD> }): Promise<number>;
 	sum(args: AggregateArgs<TD>): Promise<number | null>;
 	avg(args: AggregateArgs<TD>): Promise<number | null>;
+	groupBy<
+		const By extends readonly [GroupKey<TD>, ...GroupKey<TD>[]],
+		const Agg extends Record<string, AggregateSpec<TD>>,
+	>(args: GroupByArgs<TD, By, Agg>): Promise<GroupByResult<TD, By, Agg>[]>;
 }
 
 export type QueryClient<S extends Schema<any>> = {

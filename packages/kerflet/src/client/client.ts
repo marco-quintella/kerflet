@@ -3,7 +3,13 @@ import { parseRow, parseSelectedRow, prepareInsertRow, prepareUpdateData } from 
 import { beginSql, type Dialect, type Driver } from "../driver.ts";
 import { fail, formatValue } from "../errors.ts";
 import { openPostgresDriver } from "../postgres/driver.ts";
-import { buildCondition, buildOrderBy, compilePlan, validatePaging } from "../query/compile.ts";
+import {
+	buildCondition,
+	buildGroupByPlan,
+	buildOrderBy,
+	compilePlan,
+	validatePaging,
+} from "../query/compile.ts";
 import type { AggregatePlan, Condition, CountPlan, InsertManyPlan, SelectPlan } from "../query/plan.ts";
 import type { Schema } from "../schema/define.ts";
 import type { ForeignKeyModel, SchemaModel, TableModel } from "../schema/model.ts";
@@ -486,6 +492,22 @@ function buildTableApi(
 		},
 		async avg(args: Record<string, unknown>): Promise<number | null> {
 			return aggregate("avg", args);
+		},
+		async groupBy(args: Record<string, unknown>): Promise<unknown[]> {
+			return run(mode, async () => {
+				const plan = buildGroupByPlan(table, args);
+				const compiled = compile(plan);
+				const rawRows = await runtime.driver.all(compiled.sql, compiled.params);
+				return rawRows.map((raw) => {
+					const row = parseSelectedRow(table, raw, plan.by, dialect);
+					for (const aggregate of plan.aggregates) {
+						const value = raw[aggregate.name];
+						row[aggregate.name] =
+							value === null || value === undefined ? null : Number(value);
+					}
+					return row;
+				});
+			});
 		},
 	};
 }
