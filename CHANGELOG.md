@@ -1,8 +1,65 @@
 # Changelog
 
-## 0.1.0 (unreleased)
+## 0.3.0 (2026-12-22)
 
-First release. SQLite only, through built-in `node:sqlite`, zero runtime
+Query and transaction completion.
+
+### Added
+
+- Table aggregates: `count({ where? })`, `sum({ column, where? })` and
+  `avg({ column, where? })`. `sum` and `avg` accept only `integer` and `real`
+  columns and return `null` when no rows match or every value is null.
+- Nested savepoints through `tx.transaction`. A nested transaction opens a SQL
+  `SAVEPOINT`, releases it on success, and rolls back to it on throw before
+  rethrowing. Top-level `db.transaction` inside a callback still raises
+  `KRF4003`; calling the outer `db` inside a callback still raises `KRF4008`.
+- `select: { column: true }` on `findMany` and `findOne`. Results are typed
+  `Pick` rows with only the selected table columns. `select` cannot combine
+  with `with`; empty or invalid selections raise `KRF4005`. A partial row
+  parser applies the same column codecs and reports `KRF4004` with the row id
+  only when `id` was selected.
+- `groupBy({ by, aggregates, where? })` with named `count`, `sum` and `avg`
+  aggregates, non-json group keys, preserved null groups, empty result `[]`,
+  and PostgreSQL numeric conversion. `orderBy`, `limit`, `offset`, `having`,
+  `with`, `select` and distinct remain deferred.
+
+### Changed
+
+- The TLA+ client model now covers nested savepoints up to depth 2, including
+  savepoint rollback and `SpOnlyInTx`, with the formal coverage record synced
+  to the release code.
+- The published package includes a package README, LICENSE, repository,
+  homepage, bugs and keywords metadata.
+- Release acceptance adds `verify-v0.3.ts`, covering version and docs labels,
+  package contents and runtime behavior for the new APIs.
+
+### Known limits
+
+- Upsert, `select` with relations, `groupBy` ordering/paging/`having`,
+  natural/composite primary keys and nested `with` beyond two levels are not
+  in 0.3.
+- The TLA+ model bounds savepoint depth at 2; the implementation allows deeper
+  nesting.
+- npm publication is an explicit operator decision and is not part of the 0.3
+  tag.
+
+## 0.2.0 (2026-12-22)
+
+Pre-0.3 baseline, implemented before this changelog was maintained and not
+separately tagged.
+
+### Added
+
+- PostgreSQL dialect through app-installed `pg`, with the same typed client,
+  migrations, introspection, `kerflet check` and CLI.
+- Nested `with` up to two relation levels.
+- `kerflet init` scaffolding for SQLite and PostgreSQL.
+- Agent evaluation harness under `bench/agent-eval`, hardened task fixtures,
+  integrity checks and deterministic self-check.
+
+## 0.1.0 (2026-12-22)
+
+First release baseline. SQLite only, through built-in `node:sqlite`, zero runtime
 dependencies, ESM, Node 22.18+ on the 22 line or 24+.
 
 ### Added
@@ -37,7 +94,7 @@ dependencies, ESM, Node 22.18+ on the 22 line or 24+.
   vectors, project skills `.cursor/skills/verify-kerflet` and
   `.cursor/skills/verify-kerflet-formal`.
 
-### Known limits
+### Known limits at 0.1
 
 - SQLite only. No Postgres driver.
 - One relation level in `with`; nested `with` is a compile error and `KRF4002`.

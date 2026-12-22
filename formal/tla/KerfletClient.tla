@@ -15,15 +15,17 @@
 (* TLC can only check as state predicates.                                 *)
 (***************************************************************************)
 
-EXTENDS Integers, FiniteSets, TLC
+EXTENDS Integers, FiniteSets, Sequences, TLC
 
 CONSTANTS
     Values,   \* values a write can commit
-    Ops       \* external operations: reads and writes
+    Ops,      \* external operations: reads and writes
+    MaxSp     \* maximum modeled savepoint depth
 
 ASSUME
     /\ Values = {1, 2}
     /\ Ops = {"r1", "r2", "w1", "w2"}
+    /\ MaxSp = 2
 
 IsWrite(op) == op \in {"w1", "w2"}
 
@@ -33,7 +35,8 @@ WriteValue(op) ==
       [] OTHER    -> 0  \* unreachable: WriteValue is only used when IsWrite(op)
 
 Actions ==
-    {"Init", "Submit", "ExecOp", "TxStart", "TxWrite", "TxCommit", "TxAbort"}
+    {"Init", "Submit", "ExecOp", "TxStart", "TxWrite", "TxCommit", "TxAbort",
+     "SpOpen", "SpCommit", "SpAbort"}
 
 VARIABLES
     txActive,        \* TRUE while a transaction holds the queue
@@ -42,15 +45,17 @@ VARIABLES
     committedStart,  \* snapshot of committed taken at TxStart
     pending,         \* submitted external operations not yet executed
     executed,        \* external operations that have run
+    spStack,         \* snapshots of staged at each open savepoint
     prev             \* ghost: preceding state and the action taken
 
-vars == <<txActive, staged, committed, committedStart, pending, executed, prev>>
+vars == <<txActive, staged, committed, committedStart, pending, executed, spStack, prev>>
 
 Prev(act) ==
     [action    |-> act,
      txActive  |-> txActive,
      committed |-> committed,
-     staged    |-> staged]
+     staged    |-> staged,
+     spStack   |-> spStack]
 
 Init ==
     /\ txActive       = FALSE
@@ -59,10 +64,12 @@ Init ==
     /\ committedStart = {}
     /\ pending        = {}
     /\ executed       = {}
+    /\ spStack        = <<>>
     /\ prev           = [action    |-> "Init",
                          txActive  |-> FALSE,
                          committed |-> {},
-                         staged    |-> {}]
+                         staged    |-> {},
+                         spStack   |-> <<>>]
 
 (* An external operation enters the queue. Each operation is submitted once. *)
 Submit(op) ==
@@ -70,7 +77,7 @@ Submit(op) ==
     /\ op \notin pending
     /\ op \notin executed
     /\ pending' = pending \cup {op}
-    /\ UNCHANGED <<txActive, staged, committed, committedStart, executed>>
+    /\ UNCHANGED <<txActive, staged, committed, committedStart, executed, spStack>>
     /\ prev' = Prev("Submit")
 
 (* An external operation runs on the shared connection. Only allowed while no
@@ -83,7 +90,7 @@ ExecOp(op) ==
     /\ committed' = IF IsWrite(op)
                     THEN committed \cup {WriteValue(op)}
                     ELSE committed
-    /\ UNCHANGED <<txActive, staged, committedStart>>
+    /\ UNCHANGED <<txActive, staged, committedStart, spStack>>
     /\ prev' = Prev("ExecOp")
 
 (* BEGIN IMMEDIATE: the transaction holds the queue and snapshots committed. *)
@@ -92,6 +99,7 @@ TxStart ==
     /\ txActive'       = TRUE
     /\ committedStart' = committed
     /\ staged'         = {}
+    /\ spStack'        = <<>>
     /\ UNCHANGED <<committed, pending, executed>>
     /\ prev' = Prev("TxStart")
 
@@ -100,7 +108,7 @@ TxWrite(v) ==
     /\ txActive
     /\ v \in Values
     /\ staged' = staged \cup {v}
-    /\ UNCHANGED <<txActive, committed, committedStart, pending, executed>>
+    /\ UNCHANGED <<txActive, committed, committedStart, pending, executed, spStack>>
     /\ prev' = Prev("TxWrite")
 
 (* Commit: staged becomes visible in one step and the queue is released. *)
@@ -109,6 +117,7 @@ TxCommit ==
     /\ committed' = committed \cup staged
     /\ txActive'  = FALSE
     /\ staged'    = {}
+    /\ spStack'   = <<>>
     /\ UNCHANGED <<committedStart, pending, executed>>
     /\ prev' = Prev("TxCommit")
 
@@ -117,8 +126,38 @@ TxAbort ==
     /\ txActive
     /\ txActive' = FALSE
     /\ staged'   = {}
+    /\ spStack'  = <<>>
     /\ UNCHANGED <<committed, committedStart, pending, executed>>
     /\ prev' = Prev("TxAbort")
+
+(* tx.transaction: SAVEPOINT snapshots the current staged set. *)
+SpOpen ==
+    /\ txActive
+    /\ Len(spStack) < MaxSp
+    /\ spStack' = Append(spStack, staged)
+    /\ UNCHANGED <<txActive, staged, committed, committedStart, pending, executed>>
+    /\ prev' = Prev("SpOpen")
+
+(* Successful nested callback: RELEASE SAVEPOINT keeps its writes. *)
+SpCommit ==
+    /\ txActive
+    /\ Len(spStack) > 0
+    /\ spStack' = IF Len(spStack) > 0
+                   THEN SubSeq(spStack, 1, Len(spStack) - 1)
+                   ELSE spStack
+    /\ UNCHANGED <<txActive, staged, committed, committedStart, pending, executed>>
+    /\ prev' = Prev("SpCommit")
+
+(* Thrown nested callback: ROLLBACK TO SAVEPOINT discards writes after it. *)
+SpAbort ==
+    /\ txActive
+    /\ Len(spStack) > 0
+    /\ staged' = IF Len(spStack) > 0 THEN spStack[Len(spStack)] ELSE staged
+    /\ spStack' = IF Len(spStack) > 0
+                   THEN SubSeq(spStack, 1, Len(spStack) - 1)
+                   ELSE spStack
+    /\ UNCHANGED <<txActive, committed, committedStart, pending, executed>>
+    /\ prev' = Prev("SpAbort")
 
 (* Stuttering step: keeps the model from deadlocking when nothing is enabled. *)
 Stutter ==
@@ -131,6 +170,9 @@ Next ==
     \/ \E v \in Values  : TxWrite(v)
     \/ TxCommit
     \/ TxAbort
+    \/ SpOpen
+    \/ SpCommit
+    \/ SpAbort
     \/ Stutter
 
 Spec == Init /\ [][Next]_vars
@@ -146,10 +188,13 @@ TypeOK ==
     /\ committedStart \subseteq Values
     /\ pending \subseteq Ops
     /\ executed \subseteq Ops
+    /\ spStack \in Seq(SUBSET Values)
+    /\ Len(spStack) <= MaxSp
     /\ prev.action \in Actions
     /\ prev.txActive \in BOOLEAN
     /\ prev.committed \subseteq Values
     /\ prev.staged \subseteq Values
+    /\ prev.spStack \in Seq(SUBSET Values)
 
 (* While a transaction holds the queue, the committed state never moves. *)
 NoExternalDuringTx ==
@@ -158,6 +203,10 @@ NoExternalDuringTx ==
 (* Staged writes exist only inside an active transaction. *)
 StagedOnlyInTx ==
     staged /= {} => txActive
+
+(* Savepoints exist only inside an active transaction. *)
+SpOnlyInTx ==
+    Len(spStack) > 0 => txActive
 
 (* Bookkeeping: an operation is either pending or executed, never both. *)
 PendingDisjointExecuted ==
@@ -168,13 +217,24 @@ CommittedMonotonic ==
     prev.committed \subseteq committed
 
 (* Transaction atomicity, stated over the transition into the current state:
-   - an abort leaves committed untouched and discards staged;
+   - an abort leaves committed untouched and discards staged and savepoints;
+   - a savepoint abort restores the staged snapshot and keeps the transaction
+     active;
    - committed changes only by an external ExecOp while no transaction is
      active, or by TxCommit, which publishes exactly the staged values;
    - staged changes only while the preceding state had a transaction active. *)
 AtomicTx ==
     /\ prev.action = "TxAbort" =>
-         (committed = prev.committed /\ txActive = FALSE /\ staged = {})
+         (committed = prev.committed /\
+          txActive = FALSE /\
+          staged = {} /\
+          spStack = <<>>)
+    /\ prev.action = "SpAbort" =>
+         (committed = prev.committed /\
+          txActive = TRUE /\
+          Len(prev.spStack) > 0 /\
+          staged = prev.spStack[Len(prev.spStack)] /\
+          spStack = SubSeq(prev.spStack, 1, Len(prev.spStack) - 1))
     /\ committed /= prev.committed =>
          (prev.action = "TxCommit")
          \/ (prev.action = "ExecOp" /\ prev.txActive = FALSE)

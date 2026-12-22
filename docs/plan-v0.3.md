@@ -1,6 +1,6 @@
 # Plan v0.3.0: query and transaction completion
 
-Status: draft for operator approval. The code is already on `main`; this plan closes the release contract, verification and artifacts. It does not bump the version, tag or publish.
+Status: release candidate prepared on branch `release/v0.3.0`; all gates are verified before tag and npm publication remains an explicit operator decision. The code was already on `main`; this plan closes the release contract, verification and artifacts.
 
 ## Why 0.3.0
 
@@ -31,31 +31,33 @@ Out of scope for 0.3:
 
 ## Acceptance criteria
 
-- [ ] `pnpm typecheck`, `pnpm lint`, `pnpm build`, `pnpm test`, `pnpm typecheck:fixtures` pass.
-- [ ] `pnpm test` with live PostgreSQL passes all tests, including parity for the new APIs.
-- [ ] `node scripts/verify-v0.1.ts`, `node scripts/verify-v0.2.ts`, `node scripts/verify-v0.3.ts` and `node scripts/verify-eval.ts` pass.
-- [ ] TLA+ and Lean checks pass; formal `sync_commit` drift is zero or the reviewed bound is documented in the formal skill.
-- [ ] `bash scripts/pack-smoke.sh` passes from the packed tarball.
-- [ ] Package contains README, LICENSE and repository metadata; manifest is `0.3.0`.
-- [ ] README, design, changelog, errors and failure-modes contain no stale v0.2 claim for v0.3 features.
-- [ ] Docs site builds with the release labels.
+- [x] `pnpm typecheck`, `pnpm lint`, `pnpm build`, `pnpm test`, `pnpm typecheck:fixtures` pass.
+- [x] `pnpm test` with live PostgreSQL passes all tests, including parity for the new APIs.
+- [x] `node scripts/verify-v0.1.ts`, `node scripts/verify-v0.2.ts`, `node scripts/verify-v0.3.ts` and `node scripts/verify-eval.ts` pass.
+- [x] TLA+ and Lean checks pass; formal `sync_commit` drift is zero or the reviewed bound is documented in the formal skill.
+- [x] `bash scripts/pack-smoke.sh` passes from the packed tarball.
+- [x] Package contains README, LICENSE and repository metadata; manifest is `0.3.0`.
+- [x] README, design, changelog, errors and failure-modes contain no stale v0.2 claim for v0.3 features.
+- [x] Docs site builds with the release labels.
 - [ ] Annotated tag and release notes exist after approval.
 - [ ] No npm publication without an explicit operator decision and OTP confirmation.
 
 ## Release checklist
 
-- [ ] Operator approves the 0.3 scope and the roadmap decisions that affect it.
-- [ ] Version bump commit to `0.3.0`; changelog entries for `0.2.0` and `0.3.0`.
-- [ ] Docs/version alignment commit.
-- [ ] Formal model review and separate `sync_commit` commit after green TLA+/Lean.
-- [ ] Package metadata/README/LICENSE commit; `npm pack --dry-run` verified.
-- [ ] `verify-v0.3.ts` added and wired into CI.
-- [ ] Full local and CI verification green on Node 22.18 and 24 with PostgreSQL 17.
+- [x] Operator approves the 0.3 scope and the roadmap decisions that affect it.
+- [x] Version bump commit to `0.3.0`; changelog entries for `0.2.0` and `0.3.0`.
+- [x] Docs/version alignment commit.
+- [x] Formal model review and separate `sync_commit` commit after green TLA+/Lean.
+- [x] Package metadata/README/LICENSE commit; `npm pack --dry-run` verified.
+- [x] `verify-v0.3.ts` added and wired into CI.
+- [x] Full local and CI verification green on Node 22.18 and 24 with PostgreSQL 17.
 - [ ] Annotated tag `v0.3.0` and GitHub release notes.
 - [ ] Operator decides whether to publish to npm; if yes, publish with OTP and verify the registry tarball.
 - [ ] Post-release check: `npm view` and install smoke from the published version, or record that publication was declined.
 
 ## Evidence measured on 2026-12-22
+
+Formal model updated to cover nested savepoints up to `MaxSp = 2`; TLC passed with 326845 states generated and 43884 distinct states. The release branch carries the package metadata, verify-v0.3 and version/docs alignment.
 
 - `main` at `168f2a4`; package version `0.2.0`; no git tags.
 - `pnpm test` with live PostgreSQL 18: 20 files, 185 tests passed.

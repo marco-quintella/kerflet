@@ -1,6 +1,6 @@
 # Roadmap through 1.0
 
-Status: draft for operator decision. This document does not bump a version, create a tag or publish to npm.
+Status: draft for future operator decisions. The audit below is a snapshot at `main` `8999eb5` before the 0.3.0 release; 0.3.0 closes the audit items marked for 0.3. This document does not publish to npm.
 
 ## What changes
 
