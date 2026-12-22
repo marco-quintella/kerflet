@@ -88,7 +88,7 @@ check(
 	"formal model and coverage record cover savepoints",
 	tla.includes("SpAbort") &&
 		tla.includes("SpOnlyInTx") &&
-		formalSkill.includes("sync_commit") &&
+		formalSkill.includes("Sync commit") &&
 		!formalSkill.includes("7e2258ab4b1471294da31a04fa005ead9f11e478"),
 	"formal model or sync record is stale",
 );
