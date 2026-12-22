@@ -166,6 +166,8 @@ node bench/agent-eval/runner.ts --help # agent evaluation harness; see bench/age
 | --- | --- |
 | [docs/llms.txt](docs/llms.txt) | One-page agent guide: exports, rules, workflow, error families |
 | [docs/v0.1-scope.md](docs/v0.1-scope.md) | In scope, out of scope, twelve PR units with dependencies and verification, acceptance criteria, risks |
+| [docs/roadmap.md](docs/roadmap.md) | Draft version policy, patch policy, version map through 1.0 and open product decisions |
+| [docs/plan-v0.3.md](docs/plan-v0.3.md) | Draft 0.3 release scope, formal/package work and acceptance checklist |
 | [docs/failure-modes.md](docs/failure-modes.md) | The 41 failure modes Kerflet is designed to stop, with their gates |
 | [docs/design.md](docs/design.md) | Data model, type contract, schema DSL, client API, CLI, migration format, determinism rules |
 | [docs/errors.md](docs/errors.md) | Error codes `KRF1xxx` to `KRF5xxx` with messages and fixes |
