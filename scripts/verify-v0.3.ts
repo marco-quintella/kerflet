@@ -3,16 +3,40 @@ import { existsSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
-import { createClient } from "../packages/kerflet/dist/index.js";
-import {
-	boolean,
-	defineSchema,
-	id,
-	integer,
-	table,
-	text,
-	timestamp,
-} from "../packages/kerflet/dist/schema/index.js";
+type QueryLike = {
+	users: {
+		insert(values: { name: string }): Promise<{ id: number }>;
+	};
+	posts: {
+		insert(values: Record<string, unknown>): Promise<{ id: string }>;
+		count(args?: { where?: Record<string, unknown> }): Promise<number>;
+		sum(args: { column: string; where?: Record<string, unknown> }): Promise<number | null>;
+		avg(args: { column: string; where?: Record<string, unknown> }): Promise<number | null>;
+		findMany(args: Record<string, unknown>): Promise<Array<Record<string, unknown>>>;
+		findOne(args: Record<string, unknown>): Promise<Record<string, unknown> | null>;
+		groupBy(args: Record<string, unknown>): Promise<Array<Record<string, unknown>>>;
+	};
+	sql(strings: TemplateStringsArray, ...values: unknown[]): { run(): Promise<unknown> };
+	transaction<R>(fn: (tx: QueryLike) => Promise<R>): Promise<R>;
+	close(): Promise<void>;
+};
+
+const loadDist = async (path: string): Promise<unknown> =>
+	await import(new URL(path, import.meta.url).href);
+const kerflet = (await loadDist("../packages/kerflet/dist/index.js")) as {
+	createClient(options: { schema: unknown; database: string }): QueryLike;
+};
+const schemaRuntime = (await loadDist("../packages/kerflet/dist/schema/index.js")) as {
+	defineSchema(tables: Record<string, unknown>): unknown;
+	table(name: string, columns: Record<string, unknown>): unknown;
+	id: { integer(): unknown; uuid(): unknown };
+	integer(): { references(table: string, options: Record<string, unknown>): unknown; nullable(): unknown };
+	text(): { unique(): unknown };
+	boolean(): { default(value: boolean): unknown };
+	timestamp(): { defaultNow(): unknown };
+};
+const { createClient } = kerflet;
+const { defineSchema, table, id, integer, text, boolean, timestamp } = schemaRuntime;
 
 const ROOT = resolve(fileURLToPath(new URL(".", import.meta.url)), "..");
 const failures: string[] = [];
