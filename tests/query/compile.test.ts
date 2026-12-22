@@ -82,6 +82,40 @@ describe("sql compiler", () => {
 		expect(compiled.params).toEqual(["a@example.com", "admin", 10, 5]);
 	});
 
+	it("compiles select with plan columns on both dialects and rejects empty or unknown columns", () => {
+		const plan: QueryPlan = {
+			kind: "select",
+			table: "users",
+			columns: ["id", "email"],
+			where: buildCondition(users, { name: "Ada" }),
+			orderBy: [],
+		};
+		const sqlite = compileSqlite(plan, model);
+		expect(sqlite.sql).toBe('SELECT "id", "email" FROM "users" WHERE "name" = ?');
+		expect(sqlite.params).toEqual(["Ada"]);
+		const postgres = compilePostgres(plan, model);
+		expect(postgres.sql).toBe('SELECT "id", "email" FROM "users" WHERE "name" = $1');
+		expect(postgres.params).toEqual(["Ada"]);
+
+		expect(
+			codeOf(() =>
+				compileSqlite({ kind: "select", table: "users", columns: [], orderBy: [] }, model),
+			),
+		).toBe("KRF4005");
+		try {
+			compilePostgres(
+				{ kind: "select", table: "users", columns: ["id", "nope"], orderBy: [] },
+				model,
+			);
+			throw new Error("expected KerfletError");
+		} catch (error) {
+			if (!(error instanceof KerfletError)) throw error;
+			expect(error.code).toBe("KRF4005");
+			expect(error.hint).not.toBe("");
+			expect(error.detail.join(" ")).toContain("users.nope");
+		}
+	});
+
 	it("compiles count for sqlite and postgres", () => {
 		const all = compileSqlite({ kind: "count", table: "users" }, model);
 		expect(all.sql).toBe('SELECT COUNT(*) AS "count" FROM "users"');

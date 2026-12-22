@@ -164,6 +164,7 @@ Types are derived from the schema module through `defineSchema`. The exported he
 | Paging | `limit` or `offset` present requires `orderBy`. `offset` requires `limit`. `limit` is an integer of 1 or more. |
 | `with` | Keys are relation names of that table. Nested keys are errors. Forward relation is `Target \| null` when the key column is nullable. Inverse relation is `Target[]`. |
 | `update` `data` | At least one writable column. `id` is not writable. |
+| `select` | Keys are table columns set to `true`. `findMany` returns `Pick<InferSelect<Table>, selected keys>[]`; `findOne` returns `Pick<...> \| null`. Unknown columns, empty objects, non-`true` values and `select` with `with` are errors. `select: undefined` counts as absent. |
 
 Proof lives in `tests/types/`. Each rule has a positive fixture and a `@ts-expect-error` fixture. The acceptance script removes each marker one at a time and requires `tsc` to fail.
 
@@ -221,8 +222,8 @@ const db = createClient({ schema, database: process.env.DATABASE_PATH ?? './data
 
 | Call | Returns |
 | --- | --- |
-| `db.users.findMany({ where?, orderBy?, limit?, offset?, with? })` | `Promise<User[]>` |
-| `db.users.findOne({ where, orderBy?, with? })` | `Promise<User \| null>` |
+| `db.users.findMany({ where?, orderBy?, limit?, offset?, select?, with? })` | `Promise<User[]>`, or `Promise<Pick<User, selected keys>[]>` when `select` is present |
+| `db.users.findOne({ where, orderBy?, select?, with? })` | `Promise<User \| null>`, or `Promise<Pick<User, selected keys> \| null>` when `select` is present |
 | `db.users.insert({ email, name })` | `Promise<User>` |
 | `db.users.insertMany([...])` | `Promise<User[]>`, one statement in one transaction |
 | `db.users.update({ where, data })` | `Promise<User[]>`, the updated rows |
@@ -236,6 +237,8 @@ const db = createClient({ schema, database: process.env.DATABASE_PATH ?? './data
 | `db.close()` | `Promise<void>` |
 
 `tx` has the same table and `sql` methods as `db`.
+
+`select` narrows table columns on `findMany` and `findOne`. Keys are column names whose value is `true`. `{}`, unknown columns, `false` or `undefined` values, and combining `select` with `with` are compile errors and `KRF4005` runtime errors; `select: undefined` counts as absent. `where`, `orderBy`, `limit` and `offset` still operate on every table column, and the SQL selects only the requested columns. Selected rows use the same column codecs as full rows; an invalid stored selected value throws `KRF4004` with table, column, expected and received, plus the row id only when `id` was selected.
 
 Transactions:
 
@@ -366,7 +369,8 @@ error  KRF3006  database differs from schema
 | Nested `with` beyond two levels | Later | v0.2 loads up to two relation levels; a third level is rejected. |
 | Nested transactions and savepoints | Shipped | `tx.transaction` uses a SQL `SAVEPOINT`; calling `db.transaction` inside a callback stays `KRF4003`. |
 | Natural and composite primary keys | Later | One `id` column per table keeps ids, relations, and types simple. |
-| `select` narrowing, `groupBy` | Later | `count({ where? })`, `sum({ column, where? })` and `avg({ column, where? })` cover row counts and numeric aggregates. `select` narrowing and `groupBy` remain later. |
+| `select` narrowing | Shipped | Table-column projection on `findMany` and `findOne`; relation selection is not included, and `select` cannot combine with `with`. |
+| `groupBy` | Later | `count({ where? })`, `sum({ column, where? })` and `avg({ column, where? })` cover row counts and numeric aggregates. `groupBy` remains later. |
 | Postgres driver | Shipped in v0.2 | App-installed `pg`, same typed surface, migrations, introspection, check and CLI. |
 | `kerflet init` scaffolding | Shipped in v0.2 | Creates config, schema, first migration and validates for SQLite or PostgreSQL. |
 | Agent evaluation harness | v0.2 | Task runner and report live in `bench/agent-eval`. |

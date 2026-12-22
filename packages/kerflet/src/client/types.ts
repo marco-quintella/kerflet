@@ -4,6 +4,9 @@ import type {
 	InferSelect,
 	NumericColumn,
 	OrderBy,
+	SelectArg,
+	SelectCheck,
+	SelectedResult,
 	TablesOfSchema,
 	UpdateData,
 	Where,
@@ -32,11 +35,17 @@ export type AggregateArgs<TD> = {
 };
 
 export interface TableApi<TD, TBL> {
+	findMany<S extends SelectArg<TD>>(
+		args: FindManyBase<TD> & { readonly select: S & SelectCheck<TD, S>; readonly with?: undefined },
+	): Promise<SelectedResult<TD, S>[]>;
 	findMany<W extends WithParam<TD, TBL> = {}>(
-		args?: FindManyBase<TD> & { readonly with?: WithArg<TD, TBL, W> },
+		args?: FindManyBase<TD> & { readonly with?: WithArg<TD, TBL, W>; readonly select?: undefined },
 	): Promise<Array<WithResult<TD, TBL, W>>>;
+	findOne<S extends SelectArg<TD>>(
+		args: FindOneBase<TD> & { readonly select: S & SelectCheck<TD, S>; readonly with?: undefined },
+	): Promise<SelectedResult<TD, S> | null>;
 	findOne<W extends WithParam<TD, TBL> = {}>(
-		args: FindOneBase<TD> & { readonly with?: WithArg<TD, TBL, W> },
+		args: FindOneBase<TD> & { readonly with?: WithArg<TD, TBL, W>; readonly select?: undefined },
 	): Promise<WithResult<TD, TBL, W> | null>;
 	insert(values: InferInsert<TD>): Promise<InferSelect<TD>>;
 	insertMany(values: readonly InferInsert<TD>[]): Promise<InferSelect<TD>[]>;

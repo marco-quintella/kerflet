@@ -158,6 +158,44 @@ describe("postgres parity", () => {
 			});
 			expect(post.published).toBe(false);
 			expect(post.meta).toEqual({ tags: ["a"] });
+			const selected = await db.posts.findMany({
+				where: { authorId: user.id },
+				orderBy: [{ title: "asc" }],
+				select: {
+					id: true,
+					title: true,
+					published: true,
+					meta: true,
+					createdAt: true,
+				},
+			});
+			expect(selected).toHaveLength(1);
+			expect(Object.keys(selected[0]!).toSorted()).toEqual([
+				"createdAt",
+				"id",
+				"meta",
+				"published",
+				"title",
+			]);
+			expect(selected[0]!.id).toBe(post.id);
+			expect(selected[0]!.title).toBe("First");
+			expect(selected[0]!.published).toBe(false);
+			expect(selected[0]!.meta).toEqual({ tags: ["a"] });
+			expect(selected[0]!.createdAt).toBeInstanceOf(Date);
+			const narrowed = await db.posts.findOne({
+				where: { id: post.id },
+				select: { title: true, views: true },
+			});
+			expect(narrowed).toEqual({ title: "First", views: 0 });
+			expect(
+				await db.posts.findOne({ where: { title: "missing" }, select: { title: true } }),
+			).toBeNull();
+			await expect(
+				db.posts.findMany({ select: { title: true }, with: { author: true } } as never),
+			).rejects.toMatchObject({ code: "KRF4005" });
+			await expect(
+				db.posts.findMany({ select: { nope: true } } as never),
+			).rejects.toMatchObject({ code: "KRF4005" });
 			const rows = await db.posts.findMany({
 				with: { author: { with: { posts: true } } },
 			});

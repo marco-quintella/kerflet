@@ -9,9 +9,25 @@ export function parseRow(
 	raw: Record<string, unknown>,
 	dialect: Dialect = "sqlite",
 ): Record<string, unknown> {
-	const rowId = raw.id;
+	return parseSelectedRow(
+		table,
+		raw,
+		table.columns.map((column) => column.name),
+		dialect,
+	);
+}
+
+export function parseSelectedRow(
+	table: TableModel,
+	raw: Record<string, unknown>,
+	columns: readonly string[],
+	dialect: Dialect = "sqlite",
+): Record<string, unknown> {
+	const selected = new Set(columns);
+	const rowId = selected.has("id") ? raw.id : undefined;
 	const row: Record<string, unknown> = {};
 	for (const column of table.columns) {
+		if (!selected.has(column.name)) continue;
 		row[column.name] = decodeValue(table, column, rowId, raw[column.name], dialect);
 	}
 	return row;

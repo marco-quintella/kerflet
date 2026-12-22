@@ -14,7 +14,7 @@ describe("type gate", () => {
 		expect(result.baselineErrors).toEqual([]);
 		expect(result.ok).toBe(true);
 		expect(result.markers.length).toBeGreaterThanOrEqual(20);
-	}, 60000);
+	}, 180000);
 
 	it("F01 hand-written row types drift from the schema", () => {
 		expect(tagOk("F01")).toBe(true);

@@ -1,7 +1,7 @@
 import { encodeValue } from "../codec/codecs.ts";
-import { parseRow, prepareInsertRow, prepareUpdateData } from "../codec/row.ts";
+import { parseRow, parseSelectedRow, prepareInsertRow, prepareUpdateData } from "../codec/row.ts";
 import { beginSql, type Dialect, type Driver } from "../driver.ts";
-import { fail } from "../errors.ts";
+import { fail, formatValue } from "../errors.ts";
 import { openPostgresDriver } from "../postgres/driver.ts";
 import { buildCondition, buildOrderBy, compilePlan, validatePaging } from "../query/compile.ts";
 import type { AggregatePlan, Condition, CountPlan, InsertManyPlan, SelectPlan } from "../query/plan.ts";
@@ -148,7 +148,7 @@ function buildTableApi(
 	async function selectRows(plan: SelectPlan): Promise<Record<string, unknown>[]> {
 		const compiled = compile(plan);
 		const rows = await runtime.driver.all(compiled.sql, compiled.params);
-		return rows.map((raw) => parseRow(table, raw, dialect));
+		return rows.map((raw) => parseSelectedRow(table, raw, plan.columns, dialect));
 	}
 
 	async function attachForward(
@@ -280,6 +280,57 @@ function buildTableApi(
 		}
 	}
 
+	function selectColumns(args: Record<string, unknown>): readonly string[] {
+		const select = args.select;
+		if (select === undefined) return table.columns.map((column) => column.name);
+		if (args.with !== undefined) {
+			throw fail("KRF4005", {
+				detail: [`table ${table.name}`, "select cannot be combined with with", "received select and with"],
+				hint: "Use select or with, not both.",
+			});
+		}
+		if (
+			select === null ||
+			typeof select !== "object" ||
+			Array.isArray(select) ||
+			select instanceof Date
+		) {
+			throw fail("KRF4005", {
+				detail: [
+					`table ${table.name}`,
+					"expected select to be an object of columns set to true",
+					`received ${formatValue(select)}`,
+				],
+				hint: "Select columns with true: select: { id: true }.",
+			});
+		}
+		const entries = Object.entries(select as Record<string, unknown>);
+		if (entries.length === 0) {
+			throw fail("KRF4005", {
+				detail: [`table ${table.name}`, "select needs at least one column", "received empty select"],
+				hint: "Select at least one column with true: select: { id: true }.",
+			});
+		}
+		const selected = new Set<string>();
+		for (const [key, value] of entries) {
+			const column = table.columns.find((candidate) => candidate.name === key);
+			if (column === undefined) {
+				throw fail("KRF4005", {
+					detail: [`column ${table.name}.${key}`, "expected a column of the table", "received unknown column"],
+					hint: "Select columns from the table schema.",
+				});
+			}
+			if (value !== true) {
+				throw fail("KRF4005", {
+					detail: [`column ${table.name}.${key}`, "expected true", `received ${formatValue(value)}`],
+					hint: "Set each selected column to true: select: { id: true }.",
+				});
+			}
+			selected.add(key);
+		}
+		return table.columns.filter((column) => selected.has(column.name)).map((column) => column.name);
+	}
+
 	function selectPlanArgs(args: Record<string, unknown>, allowPaging: boolean): SelectPlan {
 		const where =
 			args.where === undefined ? undefined : buildCondition(table, args.where);
@@ -290,7 +341,7 @@ function buildTableApi(
 		return {
 			kind: "select",
 			table: table.name,
-			columns: table.columns.map((column) => column.name),
+			columns: selectColumns(args),
 			...(where !== undefined ? { where } : {}),
 			orderBy,
 			...(limit !== undefined ? { limit } : {}),
@@ -353,7 +404,7 @@ function buildTableApi(
 				const plan: SelectPlan = {
 					kind: "select",
 					table: table.name,
-					columns: table.columns.map((column) => column.name),
+					columns: selectColumns(args),
 					where,
 					orderBy,
 					limit: 1,

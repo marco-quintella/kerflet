@@ -245,6 +245,24 @@ function columnList(table: TableModel): string {
 	return table.columns.map((column) => quoteIdent(column.name)).join(", ");
 }
 
+function selectedColumnList(table: TableModel, columns: readonly string[]): string {
+	if (columns.length === 0) {
+		throw fail("KRF4005", {
+			detail: [`table ${table.name}`, "expected at least one selected column", "received 0 columns"],
+		});
+	}
+	const names = columns.map((name) => {
+		const column = table.columns.find((candidate) => candidate.name === name);
+		if (column === undefined) {
+			throw fail("KRF4005", {
+				detail: [`column ${table.name}.${name}`, "expected a column of the table", "received unknown column"],
+			});
+		}
+		return quoteIdent(column.name);
+	});
+	return names.join(", ");
+}
+
 function whereClause(
 	condition: Condition | undefined,
 	params: unknown[],
@@ -273,7 +291,7 @@ export function compilePlan(
 	switch (plan.kind) {
 		case "select": {
 			validatePaging(plan.limit, plan.offset, plan.orderBy.length, table.name);
-			let sql = `SELECT ${columnList(table)} FROM ${quoteIdent(table.name)}`;
+			let sql = `SELECT ${selectedColumnList(table, plan.columns)} FROM ${quoteIdent(table.name)}`;
 			sql += whereClause(plan.where, params, false, dialect);
 			if (plan.orderBy.length > 0) {
 				const order = plan.orderBy
