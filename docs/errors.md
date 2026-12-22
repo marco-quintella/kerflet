@@ -70,8 +70,8 @@ type change     posts.views       integer -> text
 | <a id="krf4001"></a>KRF4001 | empty where clause | `update` and `delete` need at least one condition. | Add a condition: `where: { id }`. |
 | <a id="krf4002"></a>KRF4002 | relation nesting is too deep | `with` loads up to two relation levels per query. | Load the third level with its own query. |
 | <a id="krf4003"></a>KRF4003 | nested transaction | `db.transaction` was called inside a transaction callback. | Call `tx.transaction` for a nested savepoint, or pass `tx` down. |
-| <a id="krf4004"></a>KRF4004 | row failed schema parse | A stored value does not match the declared column. | Fix the data or the schema. `detail` names the table, column, row id, and value. |
-| <a id="krf4005"></a>KRF4005 | value failed validation | A write value does not match the column kind. | Pass a value of the column kind. `detail` names the column, expected type, and received value. |
+| <a id="krf4004"></a>KRF4004 | row failed schema parse | A stored value does not match the declared column. | Fix the data or the schema. `detail` names the table, column, expected type, received value, and the row id when `id` was selected. |
+| <a id="krf4005"></a>KRF4005 | value failed validation | A write value does not match the column kind, or `select` is invalid or combined with `with`. | Pass a value of the column kind; or set selected columns to `true` without `with`. `detail` names the column, expected type, and received value. |
 | <a id="krf4006"></a>KRF4006 | empty update data | `update` needs at least one column to set. | Pass at least one column in `data`. |
 | <a id="krf4007"></a>KRF4007 | constraint failed | The database rejected a write: unique, foreign key, or NOT NULL constraint. | Read the constraint named in `detail`. |
 | <a id="krf4008"></a>KRF4008 | client used inside a transaction | `db` was called from inside a `transaction()` callback. | Call the query on `tx` instead of `db`. |

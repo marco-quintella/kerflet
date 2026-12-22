@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import { createClientWithDriver } from "../../packages/kerflet/src/client/client.ts";
 import type { Client } from "../../packages/kerflet/src/client/types.ts";
 import { KerfletError } from "../../packages/kerflet/src/errors.ts";
-import { boolean, defineSchema, enumOf, id, index, integer, table, text, timestamp } from "../../packages/kerflet/src/schema/index.ts";
+import { boolean, defineSchema, enumOf, id, index, integer, json, table, text, timestamp } from "../../packages/kerflet/src/schema/index.ts";
 import { openSqliteDriver } from "../../packages/kerflet/src/sqlite/driver.ts";
 import {
 	countingDriver,
@@ -13,6 +13,17 @@ import {
 	makeTempProject,
 	type CountingDriver,
 } from "../helpers.ts";
+
+const parsePostMeta = (raw: unknown): { tags: string[] } => {
+	if (
+		typeof raw !== "object" ||
+		raw === null ||
+		!Array.isArray((raw as { tags?: unknown }).tags)
+	) {
+		throw new Error("post meta must be { tags: string[] }");
+	}
+	return raw as { tags: string[] };
+};
 
 const schema = defineSchema({
 	users: table("users", {
@@ -31,6 +42,7 @@ const schema = defineSchema({
 			title: text(),
 			views: integer().nullable(),
 			published: boolean().default(false),
+			meta: json(parsePostMeta).nullable(),
 			createdAt: timestamp().defaultNow(),
 		},
 		[index("posts_author_created_idx", ["authorId", "createdAt"])],
@@ -181,6 +193,195 @@ describe("client runtime", () => {
 			});
 			expect(txSum).toBe(35);
 			expect(await db.posts.sum({ column: "views" })).toBe(35);
+		});
+	});
+
+	it("selects exact table columns and parses their codecs on findMany and findOne", async () => {
+		await withClient(async ({ db }) => {
+			const user = await db.users.insert({ email: testEmail("ada"), name: "Ada" });
+			const post = await db.posts.insert({
+				authorId: user.id,
+				title: "First",
+				views: 3,
+				meta: { tags: ["a"] },
+			});
+			const rows = await db.posts.findMany({
+				where: { id: post.id },
+				select: {
+					title: true,
+					views: true,
+					published: true,
+					meta: true,
+					createdAt: true,
+				},
+			});
+			expect(rows).toHaveLength(1);
+			const row = rows[0]!;
+			expect(Object.keys(row).toSorted()).toEqual([
+				"createdAt",
+				"meta",
+				"published",
+				"title",
+				"views",
+			]);
+			expect(row.title).toBe("First");
+			expect(row.views).toBe(3);
+			expect(row.published).toBe(false);
+			expect(row.meta).toEqual({ tags: ["a"] });
+			expect(row.createdAt).toBeInstanceOf(Date);
+			expect("id" in row).toBe(false);
+			expect("authorId" in row).toBe(false);
+
+			const nullable = await db.posts.findOne({
+				where: { id: post.id },
+				select: { id: true, views: true },
+			});
+			expect(nullable).not.toBeNull();
+			expect(Object.keys(nullable!).toSorted()).toEqual(["id", "views"]);
+			expect(nullable!.id).toBe(post.id);
+			expect(nullable!.views).toBe(3);
+
+			const emptyViews = await db.posts.insert({
+				authorId: user.id,
+				title: "No views",
+			});
+			const withNullViews = await db.posts.findOne({
+				where: { id: emptyViews.id },
+				select: { title: true, views: true, meta: true },
+			});
+			expect(withNullViews).toEqual({ title: "No views", views: null, meta: null });
+
+			expect(
+				await db.posts.findMany({ where: { title: "missing" }, select: { id: true } }),
+			).toEqual([]);
+			expect(
+				await db.posts.findOne({ where: { title: "missing" }, select: { id: true } }),
+			).toBeNull();
+		});
+	});
+
+	it("select filters, sorts and pages on unselected columns and runs in a transaction", async () => {
+		await withClient(async ({ db }) => {
+			const { adaId } = await seed(db);
+			const page = await db.posts.findMany({
+				where: { authorId: adaId, published: false },
+				orderBy: [{ views: "desc" }],
+				limit: 1,
+				offset: 0,
+				select: { title: true },
+			});
+			expect(page).toEqual([{ title: "First" }]);
+
+			const ordered = await db.posts.findMany({
+				where: { authorId: adaId },
+				orderBy: [{ title: "desc" }],
+				select: { views: true },
+			});
+			expect(ordered).toEqual([{ views: 5 }, { views: 10 }]);
+
+			const txRows = await db.transaction(async (tx) => {
+				await tx.posts.insert({
+					authorId: adaId,
+					title: "Fourth",
+					published: true,
+					views: 20,
+				});
+				return tx.posts.findMany({
+					where: { published: true },
+					orderBy: [{ views: "desc" }],
+					select: { title: true, published: true },
+				});
+			});
+			expect(txRows).toEqual([
+				{ title: "Fourth", published: true },
+				{ title: "Second", published: true },
+			]);
+		});
+	});
+
+	it("rejects invalid select and select combined with with with KRF4005", async () => {
+		await withClient(async ({ db }) => {
+			const { adaId } = await seed(db);
+			await rejectsWithCode(
+				db.posts.findMany({ select: { title: true }, with: { author: true } } as never),
+				"KRF4005",
+			);
+			await rejectsWithCode(
+				db.posts.findOne({
+					where: { id: "missing" },
+					select: { title: true },
+					with: { author: true },
+				} as never),
+				"KRF4005",
+			);
+			const empty = await rejectsWithCode(db.posts.findMany({ select: {} } as never), "KRF4005");
+			expect(empty.detail.join(" ")).toContain("at least one");
+			const unknown = await rejectsWithCode(
+				db.posts.findMany({ select: { nope: true } } as never),
+				"KRF4005",
+			);
+			expect(unknown.detail.join(" ")).toContain("posts.nope");
+			for (const value of [false, undefined, "yes", 1]) {
+				const invalid = await rejectsWithCode(
+					db.posts.findMany({ select: { title: value } } as never),
+					"KRF4005",
+				);
+				expect(invalid.detail.join(" ")).toContain("posts.title");
+				expect(invalid.detail.join(" ")).toContain("expected true");
+				expect(invalid.hint).not.toBe("");
+			}
+			const notObject = await rejectsWithCode(
+				db.posts.findMany({ select: ["title"] } as never),
+				"KRF4005",
+			);
+			expect(notObject.detail.join(" ")).toContain("select");
+			expect(await db.posts.findMany({ where: { authorId: adaId }, select: undefined })).toHaveLength(2);
+			expect(
+				await db.posts.findMany({
+					where: { authorId: adaId },
+					select: undefined,
+					with: { author: true },
+				}),
+			).toHaveLength(2);
+		});
+	});
+
+	it("raises KRF4004 for an invalid selected value with the row id only when id is selected", async () => {
+		await withClient(async ({ db }) => {
+			const user = await db.users.insert({ email: testEmail("ada"), name: "Ada" });
+			const post = await db.posts.insert({
+				authorId: user.id,
+				title: "Corrupt",
+				meta: { tags: ["a"] },
+			});
+			await db.sql`UPDATE posts SET published = 2 WHERE id = ${post.id}`.run();
+			const withoutId = await rejectsWithCode(
+				db.posts.findMany({ where: { id: post.id }, select: { published: true } }),
+				"KRF4004",
+			);
+			expect(withoutId.detail).toContain("table posts");
+			expect(withoutId.detail).toContain("column posts.published");
+			expect(withoutId.detail.join(" ")).toContain("expected boolean");
+			expect(withoutId.detail.join(" ")).toContain("received");
+			expect(withoutId.detail.join(" ")).not.toContain("row id");
+
+			const withId = await rejectsWithCode(
+				db.posts.findOne({
+					where: { id: post.id },
+					select: { id: true, published: true },
+				}),
+				"KRF4004",
+			);
+			expect(withId.detail.join(" ")).toContain("row id");
+			expect(withId.detail.join(" ")).toContain(post.id);
+
+			await db.sql`UPDATE posts SET meta = ${'{"tags":"bad"}'} WHERE id = ${post.id}`.run();
+			const badMeta = await rejectsWithCode(
+				db.posts.findOne({ where: { id: post.id }, select: { meta: true } }),
+				"KRF4004",
+			);
+			expect(badMeta.detail).toContain("column posts.meta");
+			expect(badMeta.detail.join(" ")).not.toContain("row id");
 		});
 	});
 

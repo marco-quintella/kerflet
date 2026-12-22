@@ -110,13 +110,9 @@ function invalidRow(
 	raw: unknown,
 	reason?: string,
 ): never {
-	const detail = [
-		`table ${table.name}`,
-		`column ${table.name}.${column.name}`,
-		`row id ${formatValue(rowId)}`,
-		`expected ${kindDescription(column)}`,
-		`received ${describeRaw(raw)}`,
-	];
+	const detail = [`table ${table.name}`, `column ${table.name}.${column.name}`];
+	if (rowId !== undefined) detail.push(`row id ${formatValue(rowId)}`);
+	detail.push(`expected ${kindDescription(column)}`, `received ${describeRaw(raw)}`);
 	if (reason !== undefined) detail.push(reason);
 	throw fail("KRF4004", { detail });
 }

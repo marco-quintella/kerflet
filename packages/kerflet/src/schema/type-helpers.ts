@@ -255,3 +255,18 @@ export type WithResult<TD, TBL, W> = InferSelect<TD> & {
 		? SelectedRelationValue<RelationInfo<TD, TBL>[K], W[K], TBL>
 		: never;
 };
+
+export type SelectArg<TD> = {
+	readonly [K in keyof ColumnsOf<TD>]?: true;
+};
+
+export type SelectCheck<TD, S> = [keyof S] extends [never]
+	? never
+	: Exclude<keyof S, keyof ColumnsOf<TD>> extends never
+		? { readonly [K in keyof S]: [S[K]] extends [true] ? true : never }
+		: never;
+
+export type SelectedResult<TD, S> = Pick<
+	InferSelect<TD>,
+	Extract<keyof S, keyof InferSelect<TD>>
+>;
