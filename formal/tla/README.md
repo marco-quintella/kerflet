@@ -18,9 +18,12 @@ would survive a rollback because it never belonged to the transaction.
 **AtomicTx**. This one looks at the step that produced the current state
 (through the `prev` ghost record):
 
-- after `TxAbort`, `committed` equals its previous value, `staged` is empty and
-  the transaction is closed, so a rollback never leaves part of the
-  transaction behind;
+- after `TxAbort`, `committed` equals its previous value, `staged` is empty,
+  `spStack` is empty and the transaction is closed, so a rollback never leaves
+  part of the transaction behind;
+- after `SpAbort`, `committed` is unchanged, `staged` equals the snapshot saved
+  by the matching `SpOpen`, the savepoint is removed and the transaction stays
+  active, so a nested rollback discards only writes after its savepoint;
 - `committed` changes only in `TxCommit`, or in `ExecOp` while the previous
   state had no active transaction, so no third path can publish values;
 - `staged` changes only while the previous state had an active transaction, so
@@ -35,6 +38,8 @@ Supporting invariants:
 - `TypeOK`: every variable stays in its intended domain.
 - `StagedOnlyInTx` (`staged /= {} => txActive`): staged values exist only
   inside an active transaction.
+- `SpOnlyInTx` (`Len(spStack) > 0 => txActive`): savepoints exist only inside an
+  active transaction.
 - `PendingDisjointExecuted` (`pending \cap executed = {}`): an operation is
   either waiting or done, never both.
 - `CommittedMonotonic` (`prev.committed \subseteq committed`): the committed
@@ -58,6 +63,7 @@ Variables:
 | `committedStart` | snapshot of `committed` taken at `TxStart` |
 | `pending` | submitted external operations not yet executed |
 | `executed` | external operations that have run |
+| `spStack` | snapshots of `staged` for each open savepoint |
 | `prev` | ghost record of the previous state and the action taken |
 
 Actions:
@@ -69,7 +75,10 @@ Actions:
 | `TxStart` | enabled only when `txActive = FALSE`; sets `txActive`, snapshots `committed` into `committedStart`, clears `staged` |
 | `TxWrite(v)` | enabled only when `txActive`; adds `v` to `staged` |
 | `TxCommit` | `committed' = committed \cup staged`, `txActive' = FALSE`, `staged' = {}` |
-| `TxAbort` | `staged' = {}`, `txActive' = FALSE`, `committed` unchanged |
+| `TxAbort` | `staged' = {}`, `spStack' = <<>>`, `txActive' = FALSE`, `committed` unchanged |
+| `SpOpen` | enabled when `txActive` and depth is below `MaxSp`; pushes `staged` onto `spStack` |
+| `SpCommit` | enabled when `txActive` and a savepoint is open; removes the top snapshot, keeps `staged` |
+| `SpAbort` | enabled when `txActive` and a savepoint is open; restores `staged` from the top snapshot and removes it |
 | `Stutter` | `UNCHANGED vars`; keeps the model from deadlocking when nothing else is enabled |
 
 ## Bounds and assumptions
@@ -81,7 +90,10 @@ Actions:
 - Values are tracked as sets, not as a map from key to value. Writing the same
   value twice is one element in `committed`. Ordering between writes of
   different values does not matter in this model.
-- One transaction at a time and no nesting, which matches `KRF4003`.
+- One transaction at a time. `tx.transaction` savepoints are modeled up to
+  `MaxSp = 2`; deeper nesting is bounded by the model constant, while the
+  implementation allows arbitrary savepoint depth. Calling `db.transaction`
+  inside a callback still raises `KRF4003` and has no model action.
 - External operations are atomic: one operation is one step, with no
   interleaving inside it, and `ExecOp` is a synchronous completion, not a
   start. There are no in-flight operations in the model.
@@ -109,8 +121,9 @@ Actions:
 | `TxStart` | `client.transaction` in `client.ts` enters `runtime.queue.run(...)` and keeps the queue for the whole callback, then `withTransaction` runs `BEGIN IMMEDIATE`. Taking the snapshot is `committedStart' = committed`. |
 | `TxWrite(v)` | A statement issued on the `tx` handle: `makeQueryClient(runtime, { direct: true, txState }, run)`, created inside `txStorage.run(...)` (`packages/kerflet/src/client/tx.ts` holds the `AsyncLocalStorage`). It runs directly on the same connection, bypassing the queue. |
 | `TxCommit` / `TxAbort` | `COMMIT` after the callback resolves and `ROLLBACK` in the catch of `withTransaction` in `client.ts`. |
+| `SpOpen` / `SpCommit` / `SpAbort` | `makeNestedTransaction` and `withSavepoint` in `client.ts`: `SAVEPOINT kerflet_sp_N` pushes a snapshot, `RELEASE SAVEPOINT` on resolve, `ROLLBACK TO SAVEPOINT` plus `RELEASE SAVEPOINT` on throw. `spStack` models the active savepoint snapshots. |
 | `KRF4008` | `makeRun` in `client.ts` rejects a non-direct call when `txStorage.getStore()?.owner === runtime.owner` (a `db` call from inside its own transaction callback), and rejects a `tx` handle whose `txState.open` is false (used after the transaction ended). In the model this is the structural rule that only `ExecOp` with `txActive = FALSE` may change `committed`, and that callback writes use the direct path. |
-| `KRF4003` | `client.transaction` in `client.ts` rejects when called inside the same client's transaction context (`txStorage.getStore()?.owner === runtime.owner`). In the model this is `TxStart` requiring `txActive = FALSE`, with no nested transaction action. |
+| `KRF4003` | `client.transaction` in `client.ts` rejects when called inside the same client's transaction context (`txStorage.getStore()?.owner === runtime.owner`). In the model `TxStart` requires `txActive = FALSE`; nested `tx.transaction` calls use `SpOpen`, not `TxStart`. |
 
 ## How to run
 
@@ -145,9 +158,9 @@ Result of a clean run (one worker):
 
 ```
 Model checking completed. No error has been found.
-30163 states generated, 5409 distinct states found, 0 states left on queue.
-The depth of the complete state graph search is 15.
-Finished in 01s
+326845 states generated, 43884 distinct states found, 0 states left on queue.
+The depth of the complete state graph search is 17.
+Finished in 02s
 ```
 
 ## Mutation check
@@ -193,9 +206,10 @@ in the repository.
   that a transaction eventually ends (`QueueDrain` and similar).
 - Two clients or two connections, and SQLite's own locking, `SQLITE_BUSY`,
   busy timeouts, and behavior across processes.
-- Multi-statement transactions with per-statement failures, savepoints, and
-  callback code that reads its own staged writes before commit (the model only
-  tracks which values were staged, not values visible inside the transaction).
+- Multi-statement transactions with per-statement failures, savepoint depth
+  beyond `MaxSp = 2`, and callback code that reads its own staged writes before
+  commit (the model only tracks which values were staged, not values visible
+  inside the transaction).
 - Error wrapping (`KRF4007` constraint failures), driver failures, and what
   happens when `COMMIT` or `ROLLBACK` itself fails.
 - Values beyond `{1, 2}`, keys, rows, affected-row counts, and ordering of

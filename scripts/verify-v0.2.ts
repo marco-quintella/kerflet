@@ -43,7 +43,12 @@ const pkg = JSON.parse(read("packages/kerflet/package.json")) as {
 	peerDependencies?: Record<string, string>;
 	peerDependenciesMeta?: Record<string, { optional?: boolean }>;
 };
-check("v0.2 package version", pkg.version === "0.2.0", `version=${pkg.version ?? "missing"}`);
+const versionParts = (pkg.version ?? "").split(".").map((part) => Number(part));
+const versionAtLeastV02 =
+	versionParts.length === 3 &&
+	versionParts.every((part) => Number.isInteger(part) && part >= 0) &&
+	(versionParts[0] > 0 || versionParts[1] > 2 || (versionParts[1] === 2 && versionParts[2] >= 0));
+check("v0.2 package version or later", versionAtLeastV02, `version=${pkg.version ?? "missing"}`);
 check(
 	"SQLite runtime has no dependencies and PostgreSQL is installed by the app",
 	Object.keys((pkg as { dependencies?: Record<string, string> }).dependencies ?? {}).length === 0 &&

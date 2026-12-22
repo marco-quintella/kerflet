@@ -9,7 +9,7 @@
 
 Docs site: <https://marco-quintella.github.io/kerflet/>.
 
-> Status: v0.2 implemented. v0.1 scope in [docs/v0.1-scope.md](docs/v0.1-scope.md), rules in [docs/design.md](docs/design.md), agent guide in [docs/llms.txt](docs/llms.txt).
+> Status: v0.3.0 release. v0.1 scope in [docs/v0.1-scope.md](docs/v0.1-scope.md), rules in [docs/design.md](docs/design.md), agent guide in [docs/llms.txt](docs/llms.txt), roadmap in [docs/roadmap.md](docs/roadmap.md).
 
 ## What Kerflet is
 
@@ -123,7 +123,7 @@ error  KRF3006  database differs from schema
   fix: kerflet migrate create --name add-users-bio
 ```
 
-v0.2 supports SQLite through built-in `node:sqlite` and PostgreSQL through `pg`, installed by the app, on Node 22.18+ on the 22 line or 24+, ESM. It keeps zero runtime dependencies for SQLite apps, loads relations up to two levels, and ships `kerflet init` scaffolding. Table counts and numeric aggregates are available as `count({ where? })`, `sum({ column, where? })` and `avg({ column, where? })`. `findMany` and `findOne` accept `select` to return `Pick` rows with only the chosen table columns, without `with`. Inside a `transaction()` callback, `tx.transaction` opens a nested savepoint. Upsert remains planned for later.
+v0.3.0 supports SQLite through built-in `node:sqlite` and PostgreSQL through `pg`, installed by the app, on Node 22.18+ on the 22 line or 24+, ESM. It keeps zero runtime dependencies for SQLite apps, loads relations up to two levels, and ships `kerflet init` scaffolding. Table counts and numeric aggregates are available as `count({ where? })`, `sum({ column, where? })` and `avg({ column, where? })`. `findMany` and `findOne` accept `select` to return `Pick` rows with only the chosen table columns, without `with`. Inside a `transaction()` callback, `tx.transaction` opens a nested savepoint. `groupBy({ by, aggregates, where? })` returns typed named aggregates. Upsert remains planned for later.
 
 ## Agents
 
@@ -150,6 +150,7 @@ pnpm install
 pnpm check                 # typecheck, lint, build, tests, type fixtures
 node scripts/verify-v0.1.ts # acceptance checks A2 to A7
 node scripts/verify-v0.2.ts # v0.2 failure modes, docs, Postgres CI wiring
+node scripts/verify-v0.3.ts # v0.3 release contract, package contents and new API behavior
 node scripts/verify-eval.ts # deterministic agent-eval fixture self-check (no model)
 bash scripts/quickstart-check.sh
 bash scripts/pack-smoke.sh

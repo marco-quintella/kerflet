@@ -1,6 +1,6 @@
 # Design
 
-This document is the v0.2 contract. It records the decisions the scope plan depends on. When a rule changes, change it here first, then update the plan and the code in the same wave.
+This document is the v0.3 contract. It records the decisions the scope plan depends on. When a rule changes, change it here first, then update the plan and the code in the same wave.
 
 ## Tenets
 
@@ -369,8 +369,8 @@ error  KRF3006  database differs from schema
 | `db push` or auto-sync | Never | Schema changes go through a reviewed migration file. |
 | Destructive SQL generation | Never | A human writes drops and alters. Kerflet verifies the result. |
 | Down migrations | No | Roll forward with a new migration. |
-| Upsert | v0.2 or later | Adds a second write path. Revisit with evidence. |
-| Nested `with` beyond two levels | Later | v0.2 loads up to two relation levels; a third level is rejected. |
+| Upsert | Later | Adds a second write path. Deferred until a reproducible atomic create-or-update failure needs it. |
+| Nested `with` beyond two levels | Later | Loads up to two relation levels; a third level is rejected. |
 | Nested transactions and savepoints | Shipped | `tx.transaction` uses a SQL `SAVEPOINT`; calling `db.transaction` inside a callback stays `KRF4003`. |
 | Natural and composite primary keys | Later | One `id` column per table keeps ids, relations, and types simple. |
 | `select` narrowing | Shipped | Table-column projection on `findMany` and `findOne`; relation selection is not included, and `select` cannot combine with `with`. |

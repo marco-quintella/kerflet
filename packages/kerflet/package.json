@@ -1,6 +1,6 @@
 {
   "name": "kerflet",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "The agent-friendly TypeScript ORM. Schema, types, and migrations that fit, and fail loudly when they don't.",
   "license": "MIT",
   "type": "module",
@@ -29,7 +29,9 @@
     }
   },
   "files": [
-    "dist"
+    "dist",
+    "README.md",
+    "LICENSE"
   ],
   "scripts": {
     "build": "tsc -p tsconfig.json",
@@ -46,5 +48,21 @@
   "devDependencies": {
     "@types/node": "22.20.8",
     "typescript": "5.9.3"
-  }
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/marco-quintella/kerflet.git"
+  },
+  "homepage": "https://github.com/marco-quintella/kerflet#readme",
+  "bugs": {
+    "url": "https://github.com/marco-quintella/kerflet/issues"
+  },
+  "keywords": [
+    "orm",
+    "typescript",
+    "sqlite",
+    "postgresql",
+    "migrations",
+    "agents"
+  ]
 }
