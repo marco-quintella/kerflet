@@ -6,10 +6,19 @@ import type {
 	CompiledSql,
 	Condition,
 	GroupByAggregate,
+	GroupByHaving,
 	GroupByPlan,
 	OrderTerm,
 	QueryPlan,
 } from "./plan.ts";
+
+const HAVING_OPERATORS: Record<string, GroupByHaving["comparisons"][number]["operator"]> = {
+	eq: "=",
+	gt: ">",
+	gte: ">=",
+	lt: "<",
+	lte: "<=",
+};
 
 export function quoteIdent(name: string): string {
 	return `"${name.replaceAll('"', '""')}"`;
@@ -429,10 +438,18 @@ export function buildGroupByPlan(table: TableModel, args: unknown): GroupByPlan 
 	}
 	for (const [key, value] of Object.entries(args)) {
 		if (value === undefined) continue;
-		if (key !== "by" && key !== "aggregates" && key !== "where") {
+		if (
+			key !== "by" &&
+			key !== "aggregates" &&
+			key !== "where" &&
+			key !== "having" &&
+			key !== "orderBy" &&
+			key !== "limit" &&
+			key !== "offset"
+		) {
 			throw fail("KRF4005", {
 				detail: [`table ${table.name}`, `groupBy does not accept ${key}`, `received ${formatValue(value)}`],
-				hint: "groupBy accepts by, aggregates and where only.",
+				hint: "groupBy accepts by, aggregates, where, having, orderBy, limit and offset.",
 			});
 		}
 	}
@@ -440,13 +457,183 @@ export function buildGroupByPlan(table: TableModel, args: unknown): GroupByPlan 
 	const by = columns.map((column) => column.name);
 	const aggregates = parseGroupByAggregates(table, by, args.aggregates);
 	const where = args.where === undefined ? undefined : buildCondition(table, args.where);
+	const having =
+		args.having === undefined ? undefined : parseGroupByHaving(table, by, aggregates, args.having);
+	const orderBy =
+		args.orderBy === undefined
+			? undefined
+			: parseGroupByOrderBy(table, by, aggregates, args.orderBy);
+	const limit = args.limit as number | undefined;
+	const offset = args.offset as number | undefined;
+	validatePaging(limit, offset, orderBy?.length ?? 0, table.name);
 	return {
 		kind: "groupBy",
 		table: table.name,
 		by,
 		aggregates,
 		...(where !== undefined ? { where } : {}),
+		...(having !== undefined ? { having } : {}),
+		...(orderBy !== undefined ? { orderBy } : {}),
+		...(limit !== undefined ? { limit } : {}),
+		...(offset !== undefined ? { offset } : {}),
 	};
+}
+
+function parseGroupByHaving(
+	table: TableModel,
+	by: readonly string[],
+	aggregates: readonly GroupByAggregate[],
+	having: unknown,
+): GroupByHaving[] {
+	if (!isPlainArgumentObject(having)) {
+		throw fail("KRF4005", {
+			detail: [
+				`table ${table.name}`,
+				"expected having to be an object by aggregate name",
+				`received ${formatValue(having)}`,
+			],
+			hint: 'Pass having such as { rows: { gte: 2 }, total: { gt: 10 } }.',
+		});
+	}
+	const entries = Object.entries(having);
+	if (entries.length === 0) {
+		throw fail("KRF4005", {
+			detail: [`table ${table.name}`, "having needs at least one aggregate predicate", "received empty having"],
+			hint: "Add a predicate for at least one aggregate name.",
+		});
+	}
+	const bySet = new Set(by);
+	const aggregateNames = new Set(aggregates.map((aggregate) => aggregate.name));
+	const parsed: GroupByHaving[] = [];
+	for (const [name, predicate] of entries) {
+		if (bySet.has(name)) {
+			throw fail("KRF4005", {
+				detail: [
+					`table ${table.name}`,
+					`having ${name}`,
+					"expected an aggregate name, received group key",
+				],
+				hint: "Use aggregate names in having; filter group keys with where.",
+			});
+		}
+		if (!aggregateNames.has(name)) {
+			throw fail("KRF4005", {
+				detail: [
+					`table ${table.name}`,
+					`having ${name}`,
+					"expected a defined aggregate name",
+					"received unknown aggregate",
+				],
+				hint: "Reference aggregate names in having.",
+			});
+		}
+		if (!isPlainArgumentObject(predicate)) {
+			throw fail("KRF4005", {
+				detail: [
+					`table ${table.name}`,
+					`having ${name}`,
+					"expected a predicate object with eq, gt, gte, lt or lte",
+					`received ${formatValue(predicate)}`,
+				],
+				hint: "Use numeric predicates such as { gte: 2 }.",
+			});
+		}
+		const predicateEntries = Object.entries(predicate);
+		if (predicateEntries.length === 0) {
+			throw fail("KRF4005", {
+				detail: [
+					`table ${table.name}`,
+					`having ${name}`,
+					"expected at least one numeric predicate",
+					"received empty predicate",
+				],
+				hint: "Use at least one of eq, gt, gte, lt or lte.",
+			});
+		}
+		const comparisons: GroupByHaving["comparisons"][number][] = [];
+		for (const [op, value] of predicateEntries) {
+			const operator = HAVING_OPERATORS[op];
+			if (operator === undefined) {
+				throw fail("KRF4005", {
+					detail: [
+						`table ${table.name}`,
+						`having ${name}`,
+						"expected one of eq, gt, gte, lt or lte",
+						`received ${formatValue(op)}`,
+					],
+					hint: "Use eq, gt, gte, lt or lte numeric predicates.",
+				});
+			}
+			if (typeof value !== "number" || !Number.isFinite(value)) {
+				throw fail("KRF4005", {
+					detail: [
+						`table ${table.name}`,
+						`having ${name}.${op}`,
+						"expected a finite numeric value",
+						`received ${formatValue(value)}`,
+					],
+					hint: "Compare aggregates with numbers.",
+				});
+			}
+			comparisons.push({ operator, value });
+		}
+		parsed.push({ aggregate: name, comparisons });
+	}
+	return parsed;
+}
+
+function parseGroupByOrderBy(
+	table: TableModel,
+	by: readonly string[],
+	aggregates: readonly GroupByAggregate[],
+	orderBy: unknown,
+): OrderTerm[] {
+	if (!Array.isArray(orderBy)) {
+		throw fail("KRF4005", {
+			detail: [
+				`table ${table.name}`,
+				"expected orderBy to be an array",
+				`received ${formatValue(orderBy)}`,
+			],
+		});
+	}
+	const allowed = new Set<string>([...by, ...aggregates.map((aggregate) => aggregate.name)]);
+	const terms: OrderTerm[] = [];
+	for (const term of orderBy) {
+		if (!isPlainArgumentObject(term)) {
+			throw fail("KRF4005", {
+				detail: [
+					`table ${table.name}`,
+					"expected orderBy items like { key: 'asc' }",
+					`received ${formatValue(term)}`,
+				],
+			});
+		}
+		for (const [key, direction] of Object.entries(term)) {
+			if (!allowed.has(key)) {
+				throw fail("KRF4005", {
+					detail: [
+						`table ${table.name}`,
+						`orderBy ${key}`,
+						"expected a group key or aggregate name",
+						"received unknown order key",
+					],
+				});
+			}
+			if (direction !== "asc" && direction !== "desc") {
+				throw fail("KRF4005", {
+					detail: [
+						`table ${table.name}`,
+						`orderBy ${key}`,
+						"expected 'asc' or 'desc'",
+						`received ${formatValue(direction)}`,
+					],
+				});
+			}
+			terms.push({ column: key, direction });
+		}
+	}
+	return terms;
 }
 
 function compileCondition(condition: Condition, params: unknown[], dialect: Dialect): string {
@@ -624,8 +811,16 @@ export function compilePlan(
 					hint: "Add at least one named aggregate.",
 				});
 			}
+			const planOrderBy = plan.orderBy ?? [];
+			if (!Array.isArray(planOrderBy)) {
+				throw fail("KRF4005", {
+					detail: [`table ${table.name}`, "expected orderBy to be an array", `received ${formatValue(planOrderBy)}`],
+				});
+			}
+			validatePaging(plan.limit, plan.offset, planOrderBy.length, table.name);
 			const selectParts = byColumns.map((column) => quoteIdent(column.name));
 			const names = new Set<string>();
+			const aggregateExpressions = new Map<string, string>();
 			const byNames = new Set(byColumns.map((column) => column.name));
 			for (const rawAggregate of plan.aggregates as readonly unknown[]) {
 				if (!isPlainArgumentObject(rawAggregate)) {
@@ -660,6 +855,7 @@ export function compilePlan(
 				}
 				names.add(name);
 				if (kind === "count") {
+					aggregateExpressions.set(name, "COUNT(*)");
 					selectParts.push(`COUNT(*) AS ${quoteIdent(name)}`);
 					continue;
 				}
@@ -670,7 +866,9 @@ export function compilePlan(
 						`Use an integer or real column in ${kind}.`,
 					);
 					const fn = kind === "sum" ? "SUM" : "AVG";
-					selectParts.push(`${fn}(${quoteIdent(column.name)}) AS ${quoteIdent(name)}`);
+					const expression = `${fn}(${quoteIdent(column.name)})`;
+					aggregateExpressions.set(name, expression);
+					selectParts.push(`${expression} AS ${quoteIdent(name)}`);
 					continue;
 				}
 				throw fail("KRF4005", {
@@ -680,12 +878,129 @@ export function compilePlan(
 						"expected kind count, sum or avg",
 						`received ${formatValue(kind)}`,
 					],
-					hint: 'Use count, sum or avg aggregates.',
+					hint: "Use count, sum or avg aggregates.",
 				});
 			}
 			let sql = `SELECT ${selectParts.join(", ")} FROM ${quoteIdent(table.name)}`;
 			sql += whereClause(plan.where, params, false, dialect);
 			sql += ` GROUP BY ${byColumns.map((column) => quoteIdent(column.name)).join(", ")}`;
+			if (plan.having !== undefined) {
+				if (!Array.isArray(plan.having)) {
+					throw fail("KRF4005", {
+						detail: [`table ${table.name}`, "expected having to be an array", `received ${formatValue(plan.having)}`],
+					});
+				}
+				const havingParts: string[] = [];
+				for (const rawHaving of plan.having as readonly unknown[]) {
+					if (!isPlainArgumentObject(rawHaving)) {
+						throw fail("KRF4005", {
+							detail: [
+								`table ${table.name}`,
+								"expected a having entry { aggregate, comparisons }",
+								`received ${formatValue(rawHaving)}`,
+							],
+						});
+					}
+					const aggregateName = rawHaving.aggregate;
+					if (typeof aggregateName !== "string") {
+						throw fail("KRF4005", {
+							detail: [`table ${table.name}`, "having aggregate must be a string", `received ${formatValue(aggregateName)}`],
+						});
+					}
+					const expression = aggregateExpressions.get(aggregateName);
+					if (expression === undefined) {
+						throw fail("KRF4005", {
+							detail: [
+								`table ${table.name}`,
+								`having ${aggregateName}`,
+								"expected a defined aggregate name",
+								"received unknown aggregate",
+							],
+							hint: "Reference aggregate names in having.",
+						});
+					}
+					const comparisons = rawHaving.comparisons;
+					if (!Array.isArray(comparisons) || comparisons.length === 0) {
+						throw fail("KRF4005", {
+							detail: [`table ${table.name}`, `having ${aggregateName}`, "expected at least one comparison"],
+						});
+					}
+					for (const comparison of comparisons as readonly unknown[]) {
+						if (!isPlainArgumentObject(comparison)) {
+							throw fail("KRF4005", {
+								detail: [`table ${table.name}`, `having ${aggregateName}`, "expected a comparison object"],
+							});
+						}
+						const operator = comparison.operator;
+						if (
+							operator !== "=" &&
+							operator !== ">" &&
+							operator !== ">=" &&
+							operator !== "<" &&
+							operator !== "<="
+						) {
+							throw fail("KRF4005", {
+								detail: [
+									`table ${table.name}`,
+									`having ${aggregateName}`,
+									"expected a supported comparison operator",
+									`received ${formatValue(operator)}`,
+								],
+							});
+						}
+						const value = comparison.value;
+						if (typeof value !== "number" || !Number.isFinite(value)) {
+							throw fail("KRF4005", {
+								detail: [
+									`table ${table.name}`,
+									`having ${aggregateName}`,
+									"expected a finite numeric value",
+									`received ${formatValue(value)}`,
+								],
+							});
+						}
+						havingParts.push(`${expression} ${operator} ${push(params, dialect, value)}`);
+					}
+				}
+				if (havingParts.length > 0) sql += ` HAVING ${havingParts.join(" AND ")}`;
+			}
+			if (planOrderBy.length > 0) {
+				const orderParts = planOrderBy.map((term: OrderTerm) => {
+					if (
+						!isPlainArgumentObject(term) ||
+						typeof term.column !== "string" ||
+						(!byNames.has(term.column) && !names.has(term.column))
+					) {
+						throw fail("KRF4005", {
+							detail: [
+								`table ${table.name}`,
+								"expected orderBy to reference group keys or aggregate names",
+								`received ${formatValue(term)}`,
+							],
+						});
+					}
+					if (term.direction !== "asc" && term.direction !== "desc") {
+						throw fail("KRF4005", {
+							detail: [
+								`table ${table.name}`,
+								`orderBy ${term.column}`,
+								"expected 'asc' or 'desc'",
+								`received ${formatValue(term.direction)}`,
+							],
+						});
+					}
+					return `${quoteIdent(term.column)} ${
+						term.direction === "desc" ? "DESC NULLS FIRST" : "ASC NULLS LAST"
+					}`;
+				});
+				sql += ` ORDER BY ${orderParts.join(", ")}`;
+			}
+			if (plan.limit !== undefined) {
+				sql += ` LIMIT ${push(params, dialect, plan.limit)}`;
+				if (plan.offset !== undefined) {
+					sql += ` OFFSET ${push(params, dialect, plan.offset)}`;
+				}
+			}
 			return { sql, params };
 		}
 	}

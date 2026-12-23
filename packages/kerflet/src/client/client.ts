@@ -110,6 +110,152 @@ function tableOf(model: SchemaModel, name: string): TableModel {
 	return table;
 }
 
+type ResolvedRelation =
+	| { readonly direction: "forward"; readonly target: TableModel; readonly fk: ForeignKeyModel }
+	| { readonly direction: "inverse"; readonly target: TableModel; readonly fk: ForeignKeyModel };
+
+interface SelectRelationEntry {
+	readonly name: string;
+	readonly relation: ResolvedRelation;
+	readonly full: boolean;
+	readonly node?: SelectNode;
+}
+
+interface SelectNode {
+	readonly table: TableModel;
+	readonly columns: readonly string[];
+	readonly relations: readonly SelectRelationEntry[];
+}
+
+function isPlainRecord(value: unknown): value is Record<string, unknown> {
+	return typeof value === "object" && value !== null && !Array.isArray(value) && !(value instanceof Date);
+}
+
+function relationOf(
+	model: SchemaModel,
+	source: TableModel,
+	name: string,
+): ResolvedRelation | undefined {
+	const forward = source.foreignKeys.find((fk) => fk.relation === name);
+	if (forward !== undefined) {
+		return { direction: "forward", target: tableOf(model, forward.table), fk: forward };
+	}
+	for (const other of model.tables.values()) {
+		const inverse = other.foreignKeys.find(
+			(fk) => fk.table === source.name && fk.inverse === name,
+		);
+		if (inverse !== undefined) {
+			return { direction: "inverse", target: other, fk: inverse };
+		}
+	}
+	return undefined;
+}
+
+function parseSelectNode(
+	model: SchemaModel,
+	table: TableModel,
+	value: unknown,
+	depth: number,
+): SelectNode {
+	if (!isPlainRecord(value)) {
+		throw fail("KRF4005", {
+			detail: [
+				`table ${table.name}`,
+				"expected select to be an object of columns set to true",
+				`received ${formatValue(value)}`,
+			],
+			hint: "Select columns with true: select: { id: true }.",
+		});
+	}
+	const entries = Object.entries(value);
+	if (entries.length === 0) {
+		throw fail("KRF4005", {
+			detail: [`table ${table.name}`, "select needs at least one column", "received empty select"],
+			hint: "Select at least one column with true: select: { id: true }.",
+		});
+	}
+	const selected = new Set<string>();
+	const relations: SelectRelationEntry[] = [];
+	for (const [key, entryValue] of entries) {
+		const column = table.columns.find((candidate) => candidate.name === key);
+		if (column !== undefined) {
+			if (entryValue !== true) {
+				throw fail("KRF4005", {
+					detail: [
+						`column ${table.name}.${key}`,
+						"expected true",
+						`received ${formatValue(entryValue)}`,
+					],
+					hint: "Set each selected column to true: select: { id: true }.",
+				});
+			}
+			selected.add(key);
+			continue;
+		}
+		const relation = relationOf(model, table, key);
+		if (relation === undefined) {
+			throw fail("KRF4005", {
+				detail: [
+					`column ${table.name}.${key}`,
+					"expected a column or relation of the table",
+					"received unknown column or relation",
+				],
+				hint: "Select columns or relations from the table schema.",
+			});
+		}
+		if (depth >= MAX_RELATION_DEPTH) {
+			throw fail("KRF4002", {
+				detail: [
+					`table ${table.name}`,
+					`relation ${key}`,
+					`loads up to ${MAX_RELATION_DEPTH} relation levels per query`,
+				],
+			});
+		}
+		if (entryValue === true) {
+			relations.push({ name: key, relation, full: true });
+			continue;
+		}
+		if (
+			isPlainRecord(entryValue) &&
+			Object.keys(entryValue).length === 1 &&
+			Object.keys(entryValue)[0] === "select" &&
+			isPlainRecord(entryValue.select)
+		) {
+			const nested = parseSelectNode(model, relation.target, entryValue.select, depth + 1);
+			relations.push({ name: key, relation, full: false, node: nested });
+			continue;
+		}
+		throw fail("KRF4005", {
+			detail: [
+				`table ${table.name}`,
+				`relation ${key}`,
+				"expected true or { select: { ... } }",
+				`received ${formatValue(entryValue)}`,
+			],
+			hint: "Select a relation with true or select its columns with { select: { ... } }.",
+		});
+	}
+	return {
+		table,
+		columns: table.columns
+			.filter((column) => selected.has(column.name))
+			.map((column) => column.name),
+		relations,
+	};
+}
+
+function selectFetchColumns(node: SelectNode): string[] {
+	const fetched = new Set<string>(node.columns);
+	for (const entry of node.relations) {
+		if (entry.relation.direction === "forward") fetched.add(entry.relation.fk.column);
+		else fetched.add("id");
+	}
+	return node.table.columns
+		.filter((column) => fetched.has(column.name))
+		.map((column) => column.name);
+}
+
 function nestedWithSpec(
 	value: unknown,
 	tableName: string,
@@ -119,7 +265,7 @@ function nestedWithSpec(
 	if (typeof value === "object" && value !== null && !Array.isArray(value)) {
 		if (depth >= MAX_RELATION_DEPTH) {
 			throw fail("KRF4002", {
-				detail: [`table ${tableName}`, `relation ${relName}`, `v0.2 loads up to ${MAX_RELATION_DEPTH} relation levels per query`],
+				detail: [`table ${tableName}`, `relation ${relName}`, `loads up to ${MAX_RELATION_DEPTH} relation levels per query`],
 			});
 		}
 		const record = value as Record<string, unknown>;
@@ -151,20 +297,20 @@ function buildTableApi(
 	const compile = (plan: SelectPlan | InsertManyPlan | Parameters<typeof compilePlan>[0]) =>
 		compilePlan(plan, model, dialect);
 
-	async function selectRows(plan: SelectPlan): Promise<Record<string, unknown>[]> {
+	async function selectRawRows(plan: SelectPlan): Promise<Record<string, unknown>[]> {
 		const compiled = compile(plan);
-		const rows = await runtime.driver.all(compiled.sql, compiled.params);
-		return rows.map((raw) => parseSelectedRow(table, raw, plan.columns, dialect));
+		return runtime.driver.all(compiled.sql, compiled.params);
 	}
 
 	async function attachForward(
+		source: TableModel,
 		rows: Record<string, unknown>[],
 		fk: ForeignKeyModel,
 		nestedSpec: Record<string, unknown> | undefined,
 		depth: number,
 	): Promise<void> {
 		const target = tableOf(model, fk.table);
-		const fkColumn = table.columns.find((column) => column.name === fk.column);
+		const fkColumn = source.columns.find((column) => column.name === fk.column);
 		if (fkColumn === undefined) return;
 		const values = [
 			...new Set(
@@ -177,7 +323,7 @@ function buildTableApi(
 			for (const row of rows) row[fk.relation] = null;
 			return;
 		}
-		const encodedValues = values.map((value) => encodeValue(table, fkColumn, value, dialect));
+		const encodedValues = values.map((value) => encodeValue(source, fkColumn, value, dialect));
 		const compiled = compile({
 			kind: "select",
 			table: target.name,
@@ -266,92 +412,179 @@ function buildTableApi(
 					detail: [`table ${targetTable.name}`, `relation ${relName}`, "expected true"],
 				});
 			}
-			const forward = targetTable.foreignKeys.find((candidate) => candidate.relation === relName);
-			if (forward !== undefined) {
-				await attachForward(rows, forward, nestedSpec, depth + 1);
-				continue;
-			}
-			const inverseMatch = [...model.tables.values()]
-				.flatMap((other) =>
-					other.foreignKeys
-						.filter((fk) => fk.table === targetTable.name && fk.inverse === relName)
-						.map((fk) => ({ other, fk })),
-				)[0];
-			if (inverseMatch === undefined) {
+			const relation = relationOf(model, targetTable, relName);
+			if (relation === undefined) {
 				throw fail("KRF4005", {
 					detail: [`table ${targetTable.name}`, `relation ${relName}`, "expected a relation name"],
 				});
 			}
-			await attachInverse(rows, inverseMatch.other, inverseMatch.fk, nestedSpec, depth + 1);
+			if (relation.direction === "forward") {
+				await attachForward(targetTable, rows, relation.fk, nestedSpec, depth + 1);
+			} else {
+				await attachInverse(rows, relation.target, relation.fk, nestedSpec, depth + 1);
+			}
 		}
 	}
 
-	function selectColumns(args: Record<string, unknown>): readonly string[] {
-		const select = args.select;
-		if (select === undefined) return table.columns.map((column) => column.name);
+	async function loadSelectRelationRows(
+		entry: SelectRelationEntry,
+		condition: Condition,
+	): Promise<{ rawRows: Record<string, unknown>[]; outputs: Record<string, unknown>[] }> {
+		const target = entry.relation.target;
+		if (entry.full) {
+			const columns = target.columns.map((column) => column.name);
+			const compiled = compile({
+				kind: "select",
+				table: target.name,
+				columns,
+				where: condition,
+				orderBy: [{ column: "id", direction: "asc" }],
+			});
+			const rawRows = await runtime.driver.all(compiled.sql, compiled.params);
+			const outputs = rawRows.map((raw) => parseSelectedRow(target, raw, columns, dialect));
+			return { rawRows, outputs };
+		}
+		const node = entry.node;
+		if (node === undefined) {
+			throw fail("KRF4005", {
+				detail: [`table ${target.name}`, `relation ${entry.name}`, "missing nested select"],
+			});
+		}
+		const fetched = new Set(selectFetchColumns(node));
+		if (entry.relation.direction === "forward") fetched.add("id");
+		else fetched.add(entry.relation.fk.column);
+		const columns = target.columns
+			.filter((column) => fetched.has(column.name))
+			.map((column) => column.name);
+		const compiled = compile({
+			kind: "select",
+			table: target.name,
+			columns,
+			where: condition,
+			orderBy: [{ column: "id", direction: "asc" }],
+		});
+		const rawRows = await runtime.driver.all(compiled.sql, compiled.params);
+		const outputs = rawRows.map((raw) => parseSelectedRow(target, raw, node.columns, dialect));
+		if (node.relations.length > 0) await attachSelectNode(node, rawRows, outputs);
+		return { rawRows, outputs };
+	}
+
+	async function attachSelectNode(
+		node: SelectNode,
+		rawRows: Record<string, unknown>[],
+		outputs: Record<string, unknown>[],
+	): Promise<void> {
+		if (rawRows.length === 0) return;
+		for (const entry of node.relations) {
+			if (entry.relation.direction === "forward") {
+				const sourceColumn = node.table.columns.find(
+					(column) => column.name === entry.relation.fk.column,
+				);
+				if (sourceColumn === undefined) continue;
+				const ids = [
+					...new Set(
+						rawRows
+							.map((raw) => raw[entry.relation.fk.column])
+							.filter((value) => value !== null && value !== undefined),
+					),
+				];
+				if (ids.length === 0) {
+					for (const output of outputs) output[entry.name] = null;
+					continue;
+				}
+				const encoded = ids.map((value) =>
+					encodeValue(node.table, sourceColumn, value, dialect),
+				);
+				const loaded = await loadSelectRelationRows(entry, {
+					op: "in",
+					column: "id",
+					values: encoded,
+					negate: false,
+				});
+				const byId = new Map<unknown, Record<string, unknown>>();
+				for (let index = 0; index < loaded.rawRows.length; index += 1) {
+					byId.set(loaded.rawRows[index]!.id, loaded.outputs[index]!);
+				}
+				for (let index = 0; index < rawRows.length; index += 1) {
+					const key = rawRows[index]![entry.relation.fk.column];
+					outputs[index]![entry.name] =
+						key === null || key === undefined ? null : (byId.get(key) ?? null);
+				}
+				continue;
+			}
+			const target = entry.relation.target;
+			const fkColumn = target.columns.find(
+				(column) => column.name === entry.relation.fk.column,
+			);
+			if (fkColumn === undefined) continue;
+			const parentIds = [
+				...new Set(
+					rawRows
+						.map((raw) => raw.id)
+						.filter((value) => value !== null && value !== undefined),
+				),
+			];
+			if (parentIds.length === 0) {
+				for (const output of outputs) output[entry.name] = [];
+				continue;
+			}
+			const encoded = parentIds.map((value) => encodeValue(target, fkColumn, value, dialect));
+			const loaded = await loadSelectRelationRows(entry, {
+				op: "in",
+				column: entry.relation.fk.column,
+				values: encoded,
+				negate: false,
+			});
+			const groups = new Map<unknown, Record<string, unknown>[]>();
+			for (let index = 0; index < loaded.rawRows.length; index += 1) {
+				const key = loaded.rawRows[index]![entry.relation.fk.column];
+				const list = groups.get(key);
+				if (list === undefined) groups.set(key, [loaded.outputs[index]!]);
+				else list.push(loaded.outputs[index]!);
+			}
+			for (let index = 0; index < rawRows.length; index += 1) {
+				outputs[index]![entry.name] = groups.get(rawRows[index]!.id) ?? [];
+			}
+		}
+	}
+
+	function parseSelectSpec(args: Record<string, unknown>): SelectNode | undefined {
+		if (args.select === undefined) return undefined;
 		if (args.with !== undefined) {
 			throw fail("KRF4005", {
 				detail: [`table ${table.name}`, "select cannot be combined with with", "received select and with"],
 				hint: "Use select or with, not both.",
 			});
 		}
-		if (
-			select === null ||
-			typeof select !== "object" ||
-			Array.isArray(select) ||
-			select instanceof Date
-		) {
-			throw fail("KRF4005", {
-				detail: [
-					`table ${table.name}`,
-					"expected select to be an object of columns set to true",
-					`received ${formatValue(select)}`,
-				],
-				hint: "Select columns with true: select: { id: true }.",
-			});
-		}
-		const entries = Object.entries(select as Record<string, unknown>);
-		if (entries.length === 0) {
-			throw fail("KRF4005", {
-				detail: [`table ${table.name}`, "select needs at least one column", "received empty select"],
-				hint: "Select at least one column with true: select: { id: true }.",
-			});
-		}
-		const selected = new Set<string>();
-		for (const [key, value] of entries) {
-			const column = table.columns.find((candidate) => candidate.name === key);
-			if (column === undefined) {
-				throw fail("KRF4005", {
-					detail: [`column ${table.name}.${key}`, "expected a column of the table", "received unknown column"],
-					hint: "Select columns from the table schema.",
-				});
-			}
-			if (value !== true) {
-				throw fail("KRF4005", {
-					detail: [`column ${table.name}.${key}`, "expected true", `received ${formatValue(value)}`],
-					hint: "Set each selected column to true: select: { id: true }.",
-				});
-			}
-			selected.add(key);
-		}
-		return table.columns.filter((column) => selected.has(column.name)).map((column) => column.name);
+		return parseSelectNode(model, table, args.select, 0);
 	}
 
-	function selectPlanArgs(args: Record<string, unknown>, allowPaging: boolean): SelectPlan {
+	function selectPlanArgs(
+		args: Record<string, unknown>,
+		allowPaging: boolean,
+	): { plan: SelectPlan; selectNode: SelectNode | undefined } {
 		const where =
 			args.where === undefined ? undefined : buildCondition(table, args.where);
 		const orderBy = buildOrderBy(table, args.orderBy ?? []);
 		const limit = args.limit as number | undefined;
 		const offset = args.offset as number | undefined;
 		if (allowPaging) validatePaging(limit, offset, orderBy.length, table.name);
+		const selectNode = parseSelectSpec(args);
+		const columns =
+			selectNode === undefined
+				? table.columns.map((column) => column.name)
+				: selectFetchColumns(selectNode);
 		return {
-			kind: "select",
-			table: table.name,
-			columns: selectColumns(args),
-			...(where !== undefined ? { where } : {}),
-			orderBy,
-			...(limit !== undefined ? { limit } : {}),
-			...(offset !== undefined ? { offset } : {}),
+			plan: {
+				kind: "select",
+				table: table.name,
+				columns,
+				...(where !== undefined ? { where } : {}),
+				orderBy,
+				...(limit !== undefined ? { limit } : {}),
+				...(offset !== undefined ? { offset } : {}),
+			},
+			selectNode,
 		};
 	}
 
@@ -391,9 +624,18 @@ function buildTableApi(
 	return {
 		async findMany(args: Record<string, unknown> = {}): Promise<unknown[]> {
 			return run(mode, async () => {
-				const plan = selectPlanArgs(args, true);
-				const rows = await selectRows(plan);
-				await attachRelations(table, rows, args.with, 1);
+				const { plan, selectNode } = selectPlanArgs(args, true);
+				const rawRows = await selectRawRows(plan);
+				const visibleColumns =
+					selectNode === undefined ? plan.columns : selectNode.columns;
+				const rows = rawRows.map((raw) =>
+					parseSelectedRow(table, raw, visibleColumns, dialect),
+				);
+				if (selectNode !== undefined) {
+					await attachSelectNode(selectNode, rawRows, rows);
+				} else {
+					await attachRelations(table, rows, args.with, 1);
+				}
 				return rows;
 			});
 		},
@@ -407,16 +649,29 @@ function buildTableApi(
 					args.orderBy === undefined
 						? [{ column: "id", direction: "asc" as const }]
 						: buildOrderBy(table, args.orderBy);
+				const selectNode = parseSelectSpec(args);
 				const plan: SelectPlan = {
 					kind: "select",
 					table: table.name,
-					columns: selectColumns(args),
+					columns:
+						selectNode === undefined
+							? table.columns.map((column) => column.name)
+							: selectFetchColumns(selectNode),
 					where,
 					orderBy,
 					limit: 1,
 				};
-				const rows = await selectRows(plan);
-				await attachRelations(table, rows, args.with, 1);
+				const rawRows = await selectRawRows(plan);
+				const visibleColumns =
+					selectNode === undefined ? plan.columns : selectNode.columns;
+				const rows = rawRows.map((raw) =>
+					parseSelectedRow(table, raw, visibleColumns, dialect),
+				);
+				if (selectNode !== undefined) {
+					await attachSelectNode(selectNode, rawRows, rows);
+				} else {
+					await attachRelations(table, rows, args.with, 1);
+				}
 				return rows[0] ?? null;
 			});
 		},

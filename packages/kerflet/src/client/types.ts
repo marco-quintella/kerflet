@@ -1,8 +1,11 @@
 import type { Schema } from "../schema/define.ts";
 import type {
 	AggregateSpec,
+	GroupByOrderBy,
 	GroupByResult,
 	GroupKey,
+	HavingArg,
+	HavingCheck,
 	InferInsert,
 	InferSelect,
 	NumericColumn,
@@ -42,22 +45,35 @@ export type GroupByArgs<
 	TD,
 	By extends readonly [GroupKey<TD>, ...GroupKey<TD>[]],
 	Agg extends Record<string, AggregateSpec<TD>>,
+	H extends HavingArg<Agg> = {},
 > = {
 	readonly by: By;
 	readonly aggregates: Agg & ValidateGroupByAggregates<TD, By, Agg>;
 	readonly where?: Where<TD>;
-};
+	readonly having?: H & HavingCheck<Agg, H>;
+} & (
+		| {
+				readonly orderBy?: GroupByOrderBy<By, Agg>;
+				readonly limit?: undefined;
+				readonly offset?: undefined;
+		  }
+		| {
+				readonly orderBy: GroupByOrderBy<By, Agg>;
+				readonly limit: number;
+				readonly offset?: number;
+		  }
+	);
 
 export interface TableApi<TD, TBL> {
-	findMany<S extends SelectArg<TD>>(
-		args: FindManyBase<TD> & { readonly select: S & SelectCheck<TD, S>; readonly with?: undefined },
-	): Promise<SelectedResult<TD, S>[]>;
+	findMany<S extends SelectArg<TD, TBL>>(
+		args: FindManyBase<TD> & { readonly select: S & SelectCheck<TD, TBL, S>; readonly with?: undefined },
+	): Promise<SelectedResult<TD, S, TBL>[]>;
 	findMany<W extends WithParam<TD, TBL> = {}>(
 		args?: FindManyBase<TD> & { readonly with?: WithArg<TD, TBL, W>; readonly select?: undefined },
 	): Promise<Array<WithResult<TD, TBL, W>>>;
-	findOne<S extends SelectArg<TD>>(
-		args: FindOneBase<TD> & { readonly select: S & SelectCheck<TD, S>; readonly with?: undefined },
-	): Promise<SelectedResult<TD, S> | null>;
+	findOne<S extends SelectArg<TD, TBL>>(
+		args: FindOneBase<TD> & { readonly select: S & SelectCheck<TD, TBL, S>; readonly with?: undefined },
+	): Promise<SelectedResult<TD, S, TBL> | null>;
 	findOne<W extends WithParam<TD, TBL> = {}>(
 		args: FindOneBase<TD> & { readonly with?: WithArg<TD, TBL, W>; readonly select?: undefined },
 	): Promise<WithResult<TD, TBL, W> | null>;
@@ -71,7 +87,8 @@ export interface TableApi<TD, TBL> {
 	groupBy<
 		const By extends readonly [GroupKey<TD>, ...GroupKey<TD>[]],
 		const Agg extends Record<string, AggregateSpec<TD>>,
-	>(args: GroupByArgs<TD, By, Agg>): Promise<GroupByResult<TD, By, Agg>[]>;
+		const H extends HavingArg<Agg> = {},
+	>(args: GroupByArgs<TD, By, Agg, H>): Promise<GroupByResult<TD, By, Agg>[]>;
 }
 
 export type QueryClient<S extends Schema<any>> = {
