@@ -1,6 +1,6 @@
 # Roadmap through 1.0
 
-Status: draft for future operator decisions. The audit below is a snapshot at `main` `8999eb5` before the 0.3.0 release; 0.3.0 closes the audit items marked for 0.3. This document does not publish to npm.
+Status: draft for future operator decisions. The audit below is a snapshot at `main` `8999eb5` before the 0.3.0 release; 0.3.0 and 0.4.0 close the query-surface items marked for them. This document does not publish to npm.
 
 ## What changes
 
@@ -65,7 +65,7 @@ Recommended sequence pending the product decisions below. Versions are themes wi
 | --- | --- | --- | --- | --- |
 | `0.2.0` | Baseline already implemented | PostgreSQL dialect, nested `with` up to two levels, `kerflet init`, agent evaluation harness | Post-0.2 features | Release artifacts only if the operator chooses to publish the historical baseline: version/tag, changelog, docs labels, package metadata |
 | `0.3.0` | Query and transaction completion | `count`, `sum`/`avg`, nested savepoints via `tx.transaction`, `select` on table columns without `with`, `groupBy` with `by`/`aggregates`/`where`; formal coverage sync; release hygiene | Upsert, `select` with relations, `groupBy` ordering/paging/`having`, natural/composite keys, nested `with` beyond two levels | [plan-v0.3.md](plan-v0.3.md) release checklist; 185 tests live PostgreSQL; formal sync clean; package and docs aligned |
-| `0.4.0` | Query expressiveness | `select` with relations (with a typed relation/column contract), `groupBy` ordering/paging/`having` and aggregate aliases, and nested `with` depth if approved | Write-path changes, identity changes, evaluation expansion | Prototype each API shape first; type fixtures and SQLite/PostgreSQL parity for each added surface; no hidden second query style |
+| `0.4.0` | Query expressiveness | `select` relation trees up to two levels with hidden join keys and partial parsing, `groupBy` typed `having`, `orderBy`, `limit`/`offset` and explicit null ordering; inverse-to-forward `with` bug fixed | Write-path changes, identity changes, evaluation expansion, relation depth beyond two levels | [plan-v0.4.md](plan-v0.4.md) release checklist; 194 tests live PostgreSQL; type fixtures and both-dialect parity; one query per relation level |
 | `0.5.0` | Write and identity | Upsert only if the recorded trigger appears, with explicit update payload and unique conflict target; natural/composite primary keys if approved | Query surface additions, release automation | Reproducible trigger for upsert; schema/migration compatibility fixture for identity changes; type and dialect parity |
 | `0.6.0` | Compatibility and hardening | Deprecation cycle toward 1.0, formal model coverage beyond the current bounds, evaluation tasks for the new APIs, performance and Node support evidence | New query/write APIs unless required by a release blocker | Formal drift zero; evaluation tasks show real signal or ceiling recorded; deprecation list published; supported-runtime matrix agreed |
 | `1.0.0` | Stability | Public API freeze, compatibility promise, complete docs/contract, final formal scope, package and install proof, upgrade notes from 0.x | New features; anything deferred moves to a 1.x minor | All gates in the release checklist; no open product decisions; 1.0 acceptance signed off |
@@ -89,11 +89,11 @@ Recommended sequence pending the product decisions below. Versions are themes wi
 | Formal savepoint coverage and `sync_commit` | `0.3.0` | Drift measured: 2 covered files, 689 insertions/133 deletions since `7e2258a`; TLA bound says no nesting |
 | README/design/changelog/version alignment | `0.3.0` | Audit above; required before release |
 | Package README, LICENSE and repository metadata | `0.3.0` | `npm pack` has only `dist` and `package.json`; manifest lacks repository fields |
-| `verify-v0.3.ts` and 0.3 release notes | `0.3.0` | Not created yet |
+| `verify-v0.3.ts` and 0.3 release notes | `0.3.0` | Released and tagged `v0.3.0` / `v0.3.1`; npm backfill `@mq-dev/kerflet` |
 | Evaluation tasks for post-0.2 APIs | `0.6.0` | Current ten tasks do not cover them; 0.3 uses existing reports unless operator pulls this forward |
-| `select` with relations | `0.4.0` | Deferred by product decision; needs typed relation/column contract and prototypes |
-| `groupBy` ordering, paging, `having`, aggregate aliases | `0.4.0` | Deferred by product decision; row order unspecified in 0.3 |
-| Nested `with` beyond two levels | `0.4.0` candidate | Later; needs type and query-count prototype |
+| `select` with relations | `0.4.0` | Implemented with nested relation trees, hidden join keys and partial parsing |
+| `groupBy` ordering, paging and `having` | `0.4.0` | Implemented with typed predicates, aggregate ordering, paging and explicit null placement |
+| Nested `with` beyond two levels | Later | Deferred; prototype showed 4 queries at depth 3 and the inverse-to-forward bug had to be fixed first |
 | Upsert | `0.5.0` conditional | Deferred; reopen only on a reproducible atomic create-or-update failure where current surface fails |
 | Natural and composite primary keys | `0.5.0` candidate | Later; requires schema, migration and identity design |
 | Deprecation policy and 1.0 compatibility review | `0.6.0` | Open product decision |

@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import { createClientWithDriver } from "../../packages/kerflet/src/client/client.ts";
 import type { Client } from "../../packages/kerflet/src/client/types.ts";
 import { KerfletError } from "../../packages/kerflet/src/errors.ts";
-import { boolean, defineSchema, enumOf, id, index, integer, json, table, text, timestamp } from "../../packages/kerflet/src/schema/index.ts";
+import { boolean, defineSchema, enumOf, id, index, integer, json, real, table, text, timestamp } from "../../packages/kerflet/src/schema/index.ts";
 import { openSqliteDriver } from "../../packages/kerflet/src/sqlite/driver.ts";
 import {
 	countingDriver,
@@ -39,7 +39,9 @@ const schema = defineSchema({
 		{
 			id: id.uuid(),
 			authorId: integer().references("users", { onDelete: "cascade" }),
+			reviewerId: integer().nullable().references("users", { relation: "reviewer", inverse: "reviewedPosts" }),
 			title: text(),
+			rating: real().nullable(),
 			views: integer().nullable(),
 			published: boolean().default(false),
 			meta: json(parsePostMeta).nullable(),
@@ -390,12 +392,12 @@ describe("client runtime", () => {
 				{ by: ["authorId"], aggregates: { rows: { min: "views" } } },
 				"one of count, sum or avg",
 			);
-			for (const key of ["orderBy", "limit", "offset", "having", "with", "select", "distinct"]) {
+			for (const key of ["with", "select", "distinct"]) {
 				await reject(
 					{
 						by: ["authorId"],
 						aggregates: { rows: { count: true } },
-						[key]: key === "limit" || key === "offset" ? 1 : true,
+						[key]: true,
 					},
 					`does not accept ${key}`,
 				);
@@ -654,6 +656,25 @@ describe("client runtime", () => {
 		});
 	});
 
+	it("regression F42 nested with loads inverse then forward relations", async () => {
+		await withClient(async ({ db, spy }) => {
+			const { adaId } = await seed(db);
+			spy.queries.length = 0;
+			const users = await db.users.findMany({
+				where: { id: adaId },
+				with: { posts: { with: { author: true } } },
+			});
+			expect(users).toHaveLength(1);
+			const posts = users[0]!.posts;
+			expect(posts).toHaveLength(2);
+			for (const post of posts) {
+				expect(post.author).not.toBeNull();
+				expect(post.author?.name).toBe("Ada");
+			}
+			expect(spy.queries).toHaveLength(3);
+		});
+	});
+
 	it("guards update and delete against empty where and empty data (F15, F16, F24)", async () => {
 		await withClient(async ({ db }) => {
 			await seed(db);
@@ -871,10 +892,289 @@ describe("client runtime", () => {
 				saved = tx;
 			});
 			await db.close();
-			await rejectsWithCode(db.users.findMany(), "KRF4009");
+			expect(await rejectsWithCode(db.users.findMany(), "KRF4009"));
 			await rejectsWithCode(saved!.transaction(async () => 1), "KRF4009");
 		} finally {
 			project.cleanup();
 		}
+	});
+
+	it("F43 selects nested relation trees with hidden keys, nullable relations and query counts", async () => {
+		await withClient(async ({ db, spy }) => {
+			const ada = await db.users.insert({ email: testEmail("ada"), name: "Ada" });
+			const bob = await db.users.insert({ email: testEmail("bob"), name: "Bob", bio: "Editor" });
+			await db.users.insert({ email: testEmail("carol"), name: "Carol" });
+			const first = await db.posts.insert({
+				authorId: ada.id,
+				title: "A",
+				views: 10,
+				rating: 4.5,
+				meta: { tags: ["x"] },
+			});
+			const second = await db.posts.insert({
+				authorId: ada.id,
+				reviewerId: bob.id,
+				title: "B",
+				views: null,
+				rating: null,
+			});
+			const third = await db.posts.insert({
+				authorId: bob.id,
+				title: "C",
+				views: 3,
+				rating: 3,
+			});
+			spy.queries.length = 0;
+			const rows = await db.posts.findMany({
+				where: { id: { in: [first.id, second.id, third.id] } },
+				orderBy: [{ title: "asc" }],
+				select: {
+					id: true,
+					title: true,
+					rating: true,
+					meta: true,
+					author: { select: { id: true, name: true, bio: true, createdAt: true } },
+					reviewer: { select: { id: true, name: true } },
+				},
+			});
+			expect(spy.queries).toHaveLength(3);
+			expect(rows.map((row) => row.title)).toEqual(["A", "B", "C"]);
+			const rowA = rows[0]!;
+			expect(Object.keys(rowA).toSorted()).toEqual([
+				"author",
+				"id",
+				"meta",
+				"rating",
+				"reviewer",
+				"title",
+			]);
+			expect(rowA.id).toBe(first.id);
+			expect(rowA.rating).toBe(4.5);
+			expect(rowA.meta).toEqual({ tags: ["x"] });
+			expect(rowA.author).toEqual({
+				id: ada.id,
+				name: "Ada",
+				bio: null,
+				createdAt: expect.any(Date),
+			});
+			expect(rowA.reviewer).toBeNull();
+			expect("authorId" in rowA).toBe(false);
+			expect("reviewerId" in rowA).toBe(false);
+			expect("email" in rowA.author).toBe(false);
+			const rowB = rows[1]!;
+			expect(rowB.rating).toBeNull();
+			expect(rowB.meta).toBeNull();
+			expect(rowB.author).toEqual({
+				id: ada.id,
+				name: "Ada",
+				bio: null,
+				createdAt: expect.any(Date),
+			});
+			expect(rowB.reviewer).toEqual({ id: bob.id, name: "Bob" });
+			const rowC = rows[2]!;
+			expect(rowC.author.name).toBe("Bob");
+			expect(rowC.reviewer).toBeNull();
+		});
+	});
+
+	it("selects nested relations to two levels with one query per relation and keeps inverse empty arrays", async () => {
+		await withClient(async ({ db, spy }) => {
+			const ada = await db.users.insert({ email: testEmail("ada"), name: "Ada" });
+			const bob = await db.users.insert({ email: testEmail("bob"), name: "Bob" });
+			await db.users.insert({ email: testEmail("carol"), name: "Carol" });
+			await db.posts.insert({ authorId: ada.id, title: "A", views: 1 });
+			await db.posts.insert({ authorId: ada.id, title: "B", views: 2 });
+			await db.posts.insert({ authorId: bob.id, title: "C", views: 3 });
+
+			spy.queries.length = 0;
+			const users = await db.users.findMany({
+				where: { id: ada.id },
+				select: {
+					name: true,
+					posts: { select: { title: true, author: { select: { name: true } } } },
+				},
+			});
+			expect(spy.queries).toHaveLength(3);
+			expect(users).toHaveLength(1);
+			const user = users[0]!;
+			expect(Object.keys(user).toSorted()).toEqual(["name", "posts"]);
+			expect(user.posts.map((post) => post.title).toSorted()).toEqual(["A", "B"]);
+			for (const post of user.posts) {
+				expect(Object.keys(post).toSorted()).toEqual(["author", "title"]);
+				expect(post.author).toEqual({ name: "Ada" });
+			}
+
+			spy.queries.length = 0;
+			const all = await db.users.findMany({
+				orderBy: [{ id: "asc" }],
+				select: { name: true, posts: true },
+			});
+			expect(spy.queries).toHaveLength(2);
+			const byName = new Map(all.map((row) => [row.name, row]));
+			expect(Object.keys(byName.get("Ada")!).toSorted()).toEqual(["name", "posts"]);
+			expect(byName.get("Ada")!.posts).toHaveLength(2);
+			expect(byName.get("Bob")!.posts).toHaveLength(1);
+			expect(byName.get("Carol")!.posts).toEqual([]);
+			expect(byName.get("Bob")!.posts[0]!.authorId).toBe(bob.id);
+		});
+	});
+
+	it("rejects invalid select trees, a third relation depth and corrupt selected rows", async () => {
+		await withClient(async ({ db }) => {
+			const ada = await db.users.insert({ email: testEmail("ada"), name: "Ada" });
+			const post = await db.posts.insert({
+				authorId: ada.id,
+				title: "Bad",
+				meta: { tags: ["ok"] },
+			});
+			const unknown = await rejectsWithCode(
+				db.posts.findMany({ select: { title: true, nope: true } } as never),
+				"KRF4005",
+			);
+			expect(unknown.detail.join(" ")).toContain("posts.nope");
+			await rejectsWithCode(
+				db.posts.findMany({
+					select: { author: { select: { nope: true } } },
+				} as never),
+				"KRF4005",
+			);
+			await rejectsWithCode(
+				db.posts.findMany({ select: { author: false } } as never),
+				"KRF4005",
+			);
+			await rejectsWithCode(
+				db.posts.findMany({ select: { author: {} } } as never),
+				"KRF4005",
+			);
+			const empty = await rejectsWithCode(
+				db.posts.findMany({ select: { author: { select: {} } } } as never),
+				"KRF4005",
+			);
+			expect(empty.detail.join(" ")).toContain("at least one");
+			const tooDeep = await rejectsWithCode(
+				db.posts.findMany({
+					where: { id: post.id },
+					select: {
+						title: true,
+						author: {
+							select: {
+								name: true,
+								posts: {
+									select: {
+										title: true,
+										author: { select: { name: true } },
+									},
+								},
+							},
+						},
+					},
+				} as never),
+				"KRF4002",
+			);
+			expect(tooDeep.detail.join(" ")).toContain("up to 2 relation levels");
+			expect(tooDeep.detail.join(" ")).not.toContain("v0.2");
+
+			await db.sql`UPDATE posts SET meta = ${'{"tags":"bad"}'} WHERE id = ${post.id}`.run();
+			const badBase = await rejectsWithCode(
+				db.posts.findOne({ where: { id: post.id }, select: { title: true, meta: true } }),
+				"KRF4004",
+			);
+			expect(badBase.detail.join(" ")).toContain("posts.meta");
+			const badRelation = await rejectsWithCode(
+				db.users.findOne({
+					where: { id: ada.id },
+					select: { name: true, posts: { select: { meta: true } } },
+				}),
+				"KRF4004",
+			);
+			expect(badRelation.detail.join(" ")).toContain("posts.meta");
+		});
+	});
+
+	it("F44 groups with having predicates, typed ordering, paging and explicit null ordering", async () => {
+		await withClient(async ({ db }) => {
+			const ada = await db.users.insert({ email: testEmail("ada"), name: "Ada" });
+			const bob = await db.users.insert({ email: testEmail("bob"), name: "Bob" });
+			await db.posts.insert({ authorId: ada.id, title: "A", views: 10, rating: 4.5 });
+			await db.posts.insert({ authorId: ada.id, title: "B", views: 20, rating: 4.5 });
+			await db.posts.insert({ authorId: ada.id, title: "C", views: 5, rating: 3 });
+			await db.posts.insert({ authorId: bob.id, title: "D", views: null, rating: null });
+			await db.posts.insert({ authorId: bob.id, title: "E", views: null, rating: null });
+
+			const byAuthor = await db.posts.groupBy({
+				by: ["authorId"],
+				aggregates: { rows: { count: true }, total: { sum: "views" }, avg: { avg: "views" } },
+				having: { rows: { eq: 3 }, total: { gt: 10, lte: 35 }, avg: { gte: 10, lt: 20 } },
+			});
+			expect(byAuthor).toHaveLength(1);
+			expect(byAuthor[0]).toMatchObject({ authorId: ada.id, rows: 3, total: 35 });
+			expect(byAuthor[0]!.avg).toBeCloseTo(35 / 3);
+
+			const paged = await db.posts.groupBy({
+				by: ["authorId"],
+				aggregates: { rows: { count: true }, total: { sum: "views" } },
+				having: { rows: { gte: 2 } },
+				orderBy: [{ total: "desc" }, { authorId: "asc" }],
+				limit: 1,
+				offset: 1,
+			});
+			expect(paged).toEqual([{ authorId: ada.id, rows: 3, total: 35 }]);
+
+			const asc = await db.posts.groupBy({
+				by: ["rating"],
+				aggregates: { n: { count: true }, total: { sum: "views" } },
+				orderBy: [{ rating: "asc" }],
+			});
+			expect(asc).toEqual([
+				{ rating: 3, n: 1, total: 5 },
+				{ rating: 4.5, n: 2, total: 30 },
+				{ rating: null, n: 2, total: null },
+			]);
+			const desc = await db.posts.groupBy({
+				by: ["rating"],
+				aggregates: { n: { count: true }, total: { sum: "views" } },
+				orderBy: [{ rating: "desc" }],
+			});
+			expect(desc).toEqual([
+				{ rating: null, n: 2, total: null },
+				{ rating: 4.5, n: 2, total: 30 },
+				{ rating: 3, n: 1, total: 5 },
+			]);
+			const ordered = await db.posts.groupBy({
+				by: ["rating"],
+				aggregates: { n: { count: true } },
+				orderBy: [{ n: "desc" }, { rating: "asc" }],
+			});
+			expect(ordered.map((row) => row.rating)).toEqual([4.5, null, 3]);
+		});
+	});
+
+	it("rejects invalid groupBy having, orderBy and paging with KRF4005", async () => {
+		await withClient(async ({ db }) => {
+			const reject = async (args: unknown, detail: string): Promise<void> => {
+				const error = await rejectsWithCode(db.posts.groupBy(args as never), "KRF4005");
+				expect(error.detail.join(" ")).toContain(detail);
+				expect(error.hint).not.toBe("");
+			};
+			const base = { by: ["authorId"], aggregates: { rows: { count: true }, total: { sum: "views" } } };
+			await reject({ ...base, having: null }, "having");
+			await reject({ ...base, having: [] }, "having");
+			await reject({ ...base, having: {} }, "at least one aggregate predicate");
+			await reject({ ...base, having: { nope: { gte: 1 } } }, "having nope");
+			await reject({ ...base, having: { authorId: { gte: 1 } } }, "group key");
+			await reject({ ...base, having: { rows: {} } }, "at least one numeric predicate");
+			await reject({ ...base, having: { rows: 2 } }, "predicate object");
+			await reject({ ...base, having: { rows: { ne: 2 } } }, "eq, gt, gte, lt or lte");
+			await reject({ ...base, having: { rows: { gte: "2" } } }, "finite numeric value");
+			await reject({ ...base, orderBy: "rating" }, "orderBy to be an array");
+			await reject({ ...base, orderBy: [{ nope: "asc" }] }, "orderBy nope");
+			await reject({ ...base, orderBy: [{ rows: "up" }] }, "expected 'asc' or 'desc'");
+			await reject({ ...base, orderBy: [null] }, "orderBy items");
+			await reject({ ...base, limit: 0, orderBy: [{ rows: "asc" }] }, "limit");
+			await reject({ ...base, limit: 2 }, "paged queries require orderBy");
+			await reject({ ...base, offset: 1, orderBy: [{ rows: "asc" }] }, "offset requires limit");
+			await reject({ ...base, limit: 1.5, orderBy: [{ rows: "asc" }] }, "limit");
+			await reject({ ...base, limit: 2, offset: -1, orderBy: [{ rows: "asc" }] }, "offset");
+		});
 	});
 });

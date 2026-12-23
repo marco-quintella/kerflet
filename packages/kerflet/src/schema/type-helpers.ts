@@ -300,17 +300,187 @@ export type WithResult<TD, TBL, W> = InferSelect<TD> & {
 		: never;
 };
 
-export type SelectArg<TD> = {
+export type SelectArg<
+	TD,
+	TBL = {},
+	Remaining extends 0 | 1 | 2 = 2,
+> = {
 	readonly [K in keyof ColumnsOf<TD>]?: true;
-};
+} & (Remaining extends 0
+	? {}
+	: {
+			readonly [K in keyof RelationInfo<TD, TBL>]?:
+				| true
+				| {
+						readonly select: SelectArg<
+							RelationInfo<TD, TBL>[K] extends { readonly target: infer Target extends AnyTableDefinition }
+								? Target
+								: never,
+							TBL,
+							Remaining extends 2 ? 1 : 0
+						>;
+				  };
+		});
 
-export type SelectCheck<TD, S> = [keyof S] extends [never]
-	? never
-	: Exclude<keyof S, keyof ColumnsOf<TD>> extends never
-		? { readonly [K in keyof S]: [S[K]] extends [true] ? true : never }
+type RelationTargetOf<T> = T extends { readonly target: infer Target extends AnyTableDefinition }
+	? Target
+	: never;
+
+type RelationManyOf<T> = T extends { readonly many: infer Many } ? Many : never;
+type RelationNullableOf<T> = T extends { readonly nullable: infer Nullable } ? Nullable : never;
+
+type SelectColumnValueValid<V> = [V] extends [true] ? true : false;
+
+type SelectRelationValueValid<
+	T,
+	V,
+	TBL,
+	Remaining extends 0 | 1 | 2,
+> = Remaining extends 0
+	? false
+	: [V] extends [true]
+		? true
+		: V extends { readonly select: infer Nested }
+			? Exclude<keyof V, "select"> extends never
+				? SelectObjectValid<
+						RelationTargetOf<T>,
+						TBL,
+						Nested,
+						Remaining extends 2 ? 1 : 0
+					>
+				: false
+			: false;
+
+type SelectKeyValid<
+	TD,
+	TBL,
+	S,
+	K extends keyof S,
+	Remaining extends 0 | 1 | 2,
+> = K extends keyof ColumnsOf<TD>
+	? SelectColumnValueValid<S[K]>
+	: K extends keyof RelationInfo<TD, TBL>
+		? SelectRelationValueValid<RelationInfo<TD, TBL>[K], S[K], TBL, Remaining>
+		: false;
+
+type SelectObjectValid<
+	TD,
+	TBL,
+	S,
+	Remaining extends 0 | 1 | 2,
+> = [keyof S] extends [never]
+	? false
+	: Exclude<keyof S, keyof ColumnsOf<TD> | keyof RelationInfo<TD, TBL>> extends never
+		? { [K in keyof S]: SelectKeyValid<TD, TBL, S, K, Remaining> }[keyof S] extends true
+			? { [K in keyof S]: SelectKeyValid<TD, TBL, S, K, Remaining> }[keyof S] extends false
+				? false
+				: true
+			: false
+		: false;
+
+export type SelectCheck<
+	TD,
+	TBL,
+	S,
+	Remaining extends 0 | 1 | 2 = 2,
+> = SelectObjectValid<TD, TBL, S, Remaining> extends true ? S : never;
+
+type SelectedRelationResult<
+	T,
+	V,
+	TBL,
+> = [V] extends [true]
+	? RelationResult<T>
+	: V extends { readonly select: infer Nested }
+		? RelationManyOf<T> extends true
+			? SelectedResult<RelationTargetOf<T>, Nested, TBL>[]
+			: RelationNullableOf<T> extends true
+				? SelectedResult<RelationTargetOf<T>, Nested, TBL> | null
+				: SelectedResult<RelationTargetOf<T>, Nested, TBL>
 		: never;
 
-export type SelectedResult<TD, S> = Pick<
-	InferSelect<TD>,
-	Extract<keyof S, keyof InferSelect<TD>>
+type SelectedRelations<TD, TBL, S> = {
+	[K in Extract<keyof S, keyof RelationInfo<TD, TBL>>]: SelectedRelationResult<
+		RelationInfo<TD, TBL>[K],
+		S[K],
+		TBL
+	>;
+};
+
+type SelectedColumnKeys<TD, TBL, S> = Exclude<
+	Extract<keyof S, keyof InferSelect<TD>>,
+	keyof RelationInfo<TD, TBL>
 >;
+
+export type SelectedResult<TD, S, TBL = {}> = [
+	Extract<keyof S, keyof RelationInfo<TD, TBL>>,
+] extends [never]
+	? Pick<InferSelect<TD>, SelectedColumnKeys<TD, TBL, S>>
+	: Pick<InferSelect<TD>, SelectedColumnKeys<TD, TBL, S>> & SelectedRelations<TD, TBL, S>;
+
+export type HavingPredicate = {
+	readonly eq?: number;
+	readonly gt?: number;
+	readonly gte?: number;
+	readonly lt?: number;
+	readonly lte?: number;
+};
+
+export type HavingArg<Agg> = {
+	readonly [K in keyof Agg]?: HavingPredicate;
+};
+
+type HavingPredicateKeyValid<P, K extends keyof P> = K extends keyof HavingPredicate
+	? [P[K]] extends [number]
+		? true
+		: false
+	: false;
+
+type HavingPredicateValid<P> = P extends object
+	? P extends readonly unknown[]
+		? false
+		: P extends Date
+			? false
+			: [keyof P] extends [never]
+				? false
+				: {
+							[K in keyof P]: HavingPredicateKeyValid<P, K>;
+						}[keyof P] extends true
+					? {
+								[K in keyof P]: HavingPredicateKeyValid<P, K>;
+							}[keyof P] extends false
+						? false
+						: true
+					: false
+	: false;
+
+type HavingKeyValid<Agg, H, K extends keyof H> = K extends keyof Agg
+	? HavingPredicateValid<H[K]>
+	: false;
+
+export type HavingCheck<Agg, H> = H extends object
+	? H extends readonly unknown[]
+		? never
+		: H extends Date
+			? never
+			: [keyof H] extends [never]
+				? never
+				: Exclude<keyof H, keyof Agg> extends never
+					? { [K in keyof H]: HavingKeyValid<Agg, H, K> }[keyof H] extends true
+						? { [K in keyof H]: HavingKeyValid<Agg, H, K> }[keyof H] extends false
+							? never
+							: H
+						: never
+					: never
+	: never;
+
+export type GroupByOrderTerm<By extends readonly string[], Agg> = {
+	[K in Extract<By[number] | keyof Agg, string>]: {
+		readonly [P in K]: "asc" | "desc";
+	};
+}[Extract<By[number] | keyof Agg, string>];
+
+export type GroupByOrderBy<By extends readonly string[], Agg> = readonly GroupByOrderTerm<
+	By,
+	Agg
+>[];

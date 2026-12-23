@@ -75,11 +75,22 @@ const page = await db.posts.findMany({
 });
 
 const titles = await db.posts.findMany({ select: { id: true, title: true } });
+const withAuthors = await db.posts.findMany({
+	select: {
+		id: true,
+		title: true,
+		author: { select: { id: true, name: true } },
+	},
+});
 const published = await db.posts.count({ where: { published: true } });
 const total = await db.posts.sum({ column: "views" });
 const byAuthor = await db.posts.groupBy({
 	by: ["authorId"],
 	aggregates: { rows: { count: true }, totalViews: { sum: "views" } },
+	having: { rows: { gte: 2 } },
+	orderBy: [{ totalViews: "desc" }, { authorId: "asc" }],
+	limit: 10,
+	offset: 0,
 });
 ```
 
@@ -89,7 +100,7 @@ Transactions support nested savepoints through `tx.transaction`. Calling the out
 
 - Columns that do not exist fail at `tsc` through schema-derived types.
 - `update` and `delete` without `where` fail at compile time and `KRF4001`.
-- Relations load explicitly with batched `with`, up to two levels.
+- Relations load explicitly with batched `with` or nested `select` trees, up to two levels; hidden join keys never leak into results or types.
 - `kerflet check` replays migrations and reports drift with the command that fixes it.
 - Bad stored values fail at the boundary with `KRF4004`; bad writes fail with `KRF4005`.
 - Constraint failures wrap as `KRF4007`.

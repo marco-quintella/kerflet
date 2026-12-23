@@ -64,12 +64,26 @@ export type GroupByAggregate =
 	| { readonly name: string; readonly kind: "count" }
 	| { readonly name: string; readonly kind: "sum" | "avg"; readonly column: string };
 
+export type GroupByHavingComparison = {
+	readonly operator: "=" | ">" | ">=" | "<" | "<=";
+	readonly value: number;
+};
+
+export type GroupByHaving = {
+	readonly aggregate: string;
+	readonly comparisons: readonly GroupByHavingComparison[];
+};
+
 export type GroupByPlan = {
 	readonly kind: "groupBy";
 	readonly table: string;
 	readonly by: readonly string[];
 	readonly aggregates: readonly GroupByAggregate[];
 	readonly where?: Condition;
+	readonly having?: readonly GroupByHaving[];
+	readonly orderBy?: readonly OrderTerm[];
+	readonly limit?: number;
+	readonly offset?: number;
 };
 
 export type QueryPlan =

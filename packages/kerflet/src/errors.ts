@@ -93,7 +93,7 @@ export const DEFAULT_HINTS: Partial<Record<KerfletErrorCode, string>> = {
 	KRF3009: "Fix the SQL in the named file.",
 	KRF3010: "Check write permissions and the migrations directory path.",
 	KRF4001: "Add a condition: where: { id }.",
-	KRF4002: "with loads up to two relation levels per query; load deeper relations with their own query.",
+	KRF4002: "Queries load up to two relation levels; load deeper relations with their own query.",
 	KRF4003: "Inside a transaction callback, use tx.transaction() for a savepoint instead of db.transaction().",
 	KRF4004: "Fix the data or the schema.",
 	KRF4005: "Pass a value of the column kind.",

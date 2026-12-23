@@ -1,5 +1,24 @@
 # Changelog
 
+## 0.4.0 (2026-12-23)
+
+Query expressiveness.
+
+### Added
+
+- Nested `select` relation trees on `findMany` and `findOne`. A relation value is `true` for the full target row or `{ select: { ... } }` for a projected target row, up to two relation levels. Hidden join keys are fetched internally and never appear in result rows or types; partial rows use the existing codecs and report `KRF4004` with the selected columns. One relation adds one query, and a two-level tree uses three queries total.
+- `groupBy` modifiers: typed `having` predicates by aggregate name (`eq`, `gt`, `gte`, `lt`, `lte`), `orderBy` over group keys and aggregate names, and `limit`/`offset` with the existing paging rules. `HAVING` compiles with repeated aggregate expressions, never aliases, so SQLite and PostgreSQL agree.
+- Explicit group ordering null placement: ascending uses `NULLS LAST`, descending uses `NULLS FIRST`, on both dialects.
+
+### Fixed
+
+- Nested `with` loading inverse then forward relations (for example `users -> posts -> author`) no longer drops the inner relation. The forward loader now uses the source table for FK lookup and encoding.
+- `KRF4002` relation-depth detail and hint no longer claim the limit belongs to v0.2.
+
+### Compatibility
+
+Additive release. `select` still rejects combination with `with`; `groupBy` still rejects `select`, `with` and distinct. Upsert and relation depth beyond two levels remain out of scope.
+
 ## 0.3.1 (2026-12-22)
 
 Package identity and npm publication fix.

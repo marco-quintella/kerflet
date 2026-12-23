@@ -13,7 +13,7 @@ import {
 	timestamp,
 } from "../../packages/kerflet/src/schema/index.ts";
 import { emptySchemaModel } from "../../packages/kerflet/src/schema/model.ts";
-import { createClient } from "../../packages/kerflet/src/client/client.ts";
+import { createClient, createClientWithDriver } from "../../packages/kerflet/src/client/client.ts";
 import { diffModels } from "../../packages/kerflet/src/migrate/diff.ts";
 import { emitMigrationSql } from "../../packages/kerflet/src/migrate/emit.ts";
 import { applyMigrations } from "../../packages/kerflet/src/migrate/apply.ts";
@@ -21,7 +21,7 @@ import { createMigration } from "../../packages/kerflet/src/migrate/create.ts";
 import { runCheck } from "../../packages/kerflet/src/check/run-check.ts";
 import { openPostgresDriver } from "../../packages/kerflet/src/postgres/driver.ts";
 import { introspectPostgresModel } from "../../packages/kerflet/src/postgres/introspect.ts";
-import { makeTempProject } from "../helpers.ts";
+import { countingDriver, makeTempProject } from "../helpers.ts";
 
 const PG_URL = process.env.KERFLET_TEST_POSTGRES_URL;
 const postgresIt = PG_URL === undefined ? it.skip : it;
@@ -54,8 +54,9 @@ const schema = defineSchema({
 		{
 			id: id.uuid(),
 			authorId: integer().references("users", { onDelete: "cascade" }),
+			reviewerId: integer().nullable().references("users", { relation: "reviewer", inverse: "reviewedPosts" }),
 			title: text(),
-			views: integer().default(0),
+			views: integer().nullable().default(0),
 			rating: real().nullable(),
 			published: boolean().default(false),
 			meta: json(parsePostMeta).nullable(),
@@ -242,6 +243,39 @@ describe("postgres parity", () => {
 		}
 	});
 
+	postgresIt("regression F42 nested with loads inverse then forward relations on PostgreSQL", async () => {
+		await resetPublicSchema();
+		const sql = emitMigrationSql(diffModels(emptySchemaModel(), schema.model), schema.model, "postgres");
+		const setup = openPostgresDriver(PG_URL as string);
+		try {
+			await setup.exec(sql);
+		} finally {
+			await setup.close();
+		}
+		const spy = countingDriver(openPostgresDriver(PG_URL as string));
+		const db = createClientWithDriver({ schema, database: PG_URL as string, dialect: "postgres" }, spy.driver);
+		try {
+			const user = await db.users.insert({ email: testEmail("ada"), name: "Ada" });
+			await db.posts.insert({ authorId: user.id, title: "One" });
+			await db.posts.insert({ authorId: user.id, title: "Two" });
+			spy.queries.length = 0;
+			const users = await db.users.findMany({
+				where: { id: user.id },
+				with: { posts: { with: { author: true } } },
+			});
+			expect(users).toHaveLength(1);
+			const posts = users[0]!.posts;
+			expect(posts).toHaveLength(2);
+			for (const post of posts) {
+				expect(post.author).not.toBeNull();
+				expect(post.author?.name).toBe("Ada");
+			}
+			expect(spy.queries).toHaveLength(3);
+		} finally {
+			await db.close();
+		}
+	});
+
 	postgresIt("groups rows with typed number and null aggregates on PostgreSQL", async () => {
 		await resetPublicSchema();
 		const sql = emitMigrationSql(diffModels(emptySchemaModel(), schema.model), schema.model, "postgres");
@@ -322,6 +356,257 @@ describe("postgres parity", () => {
 				db.posts.groupBy({
 					by: ["meta"],
 					aggregates: { rows: { count: true } },
+				} as never),
+			).rejects.toMatchObject({ code: "KRF4005" });
+		} finally {
+			await db.close();
+		}
+	});
+
+	postgresIt("F43 selects nested relation trees with hidden keys and query counts on PostgreSQL", async () => {
+		await resetPublicSchema();
+		const sql = emitMigrationSql(diffModels(emptySchemaModel(), schema.model), schema.model, "postgres");
+		const setup = openPostgresDriver(PG_URL as string);
+		try {
+			await setup.exec(sql);
+		} finally {
+			await setup.close();
+		}
+		const spy = countingDriver(openPostgresDriver(PG_URL as string));
+		const db = createClientWithDriver({ schema, database: PG_URL as string, dialect: "postgres" }, spy.driver);
+		try {
+			const ada = await db.users.insert({ email: testEmail("ada"), name: "Ada" });
+			const bob = await db.users.insert({ email: testEmail("bob"), name: "Bob", bio: "Editor" });
+			await db.users.insert({ email: testEmail("carol"), name: "Carol" });
+			const first = await db.posts.insert({
+				authorId: ada.id,
+				title: "A",
+				views: 10,
+				rating: 4.5,
+				meta: { tags: ["x"] },
+			});
+			const second = await db.posts.insert({
+				authorId: ada.id,
+				reviewerId: bob.id,
+				title: "B",
+				views: 0,
+				rating: null,
+			});
+			const third = await db.posts.insert({
+				authorId: bob.id,
+				title: "C",
+				views: 3,
+				rating: 3,
+			});
+			spy.queries.length = 0;
+			const rows = await db.posts.findMany({
+				where: { id: { in: [first.id, second.id, third.id] } },
+				orderBy: [{ title: "asc" }],
+				select: {
+					id: true,
+					title: true,
+					rating: true,
+					meta: true,
+					author: { select: { id: true, name: true, bio: true, createdAt: true } },
+					reviewer: { select: { id: true, name: true } },
+				},
+			});
+			expect(spy.queries).toHaveLength(3);
+			expect(rows.map((row) => row.title)).toEqual(["A", "B", "C"]);
+			const rowA = rows[0]!;
+			expect(Object.keys(rowA).toSorted()).toEqual([
+				"author",
+				"id",
+				"meta",
+				"rating",
+				"reviewer",
+				"title",
+			]);
+			expect(rowA.id).toBe(first.id);
+			expect(rowA.rating).toBe(4.5);
+			expect(rowA.meta).toEqual({ tags: ["x"] });
+			expect(rowA.author).toEqual({
+				id: ada.id,
+				name: "Ada",
+				bio: null,
+				createdAt: expect.any(Date),
+			});
+			expect(rowA.reviewer).toBeNull();
+			expect("authorId" in rowA).toBe(false);
+			expect("reviewerId" in rowA).toBe(false);
+			const rowB = rows[1]!;
+			expect(rowB.rating).toBeNull();
+			expect(rowB.meta).toBeNull();
+			expect(rowB.reviewer).toEqual({ id: bob.id, name: "Bob" });
+			expect(rows[2]!.author.name).toBe("Bob");
+
+			spy.queries.length = 0;
+			const users = await db.users.findMany({
+				where: { id: ada.id },
+				select: {
+					name: true,
+					posts: { select: { title: true, author: { select: { name: true } } } },
+				},
+			});
+			expect(spy.queries).toHaveLength(3);
+			expect(users).toHaveLength(1);
+			const user = users[0]!;
+			expect(Object.keys(user).toSorted()).toEqual(["name", "posts"]);
+			expect(user.posts.map((post) => post.title).toSorted()).toEqual(["A", "B"]);
+			for (const post of user.posts) {
+				expect(Object.keys(post).toSorted()).toEqual(["author", "title"]);
+				expect(post.author).toEqual({ name: "Ada" });
+			}
+
+			spy.queries.length = 0;
+			const all = await db.users.findMany({
+				orderBy: [{ id: "asc" }],
+				select: { name: true, posts: true },
+			});
+			expect(spy.queries).toHaveLength(2);
+			const byName = new Map(all.map((row) => [row.name, row]));
+			expect(byName.get("Ada")!.posts).toHaveLength(2);
+			expect(byName.get("Bob")!.posts).toHaveLength(1);
+			expect(byName.get("Carol")!.posts).toEqual([]);
+			expect(byName.get("Bob")!.posts[0]!.authorId).toBe(bob.id);
+
+			await expect(
+				db.posts.findMany({ select: { author: false } } as never),
+			).rejects.toMatchObject({ code: "KRF4005" });
+			await expect(
+				db.posts.findMany({ select: { author: { select: {} } } } as never),
+			).rejects.toMatchObject({ code: "KRF4005" });
+			let tooDeep: { code?: string; detail?: string[] } | undefined;
+			try {
+				await db.posts.findMany({
+					select: {
+						title: true,
+						author: {
+							select: {
+								name: true,
+								posts: {
+									select: {
+										title: true,
+										author: { select: { name: true } },
+									},
+								},
+							},
+						},
+					},
+				} as never);
+			} catch (error) {
+				tooDeep = error as { code?: string; detail?: string[] };
+			}
+			expect(tooDeep?.code).toBe("KRF4002");
+			expect((tooDeep?.detail ?? []).join(" ")).toContain("up to 2 relation levels");
+			expect((tooDeep?.detail ?? []).join(" ")).not.toContain("v0.2");
+
+			await db.sql`UPDATE "posts" SET "meta" = '{"tags":"bad"}'::jsonb WHERE "id" = ${first.id}`.run();
+			await expect(
+				db.posts.findOne({ where: { id: first.id }, select: { title: true, meta: true } }),
+			).rejects.toMatchObject({ code: "KRF4004" });
+			await expect(
+				db.users.findOne({
+					where: { id: ada.id },
+					select: { name: true, posts: { select: { meta: true } } },
+				}),
+			).rejects.toMatchObject({ code: "KRF4004" });
+		} finally {
+			await db.close();
+		}
+	});
+
+	postgresIt("F44 groups with having, ordering, paging and explicit null ordering on PostgreSQL", async () => {
+		await resetPublicSchema();
+		const sql = emitMigrationSql(diffModels(emptySchemaModel(), schema.model), schema.model, "postgres");
+		const setup = openPostgresDriver(PG_URL as string);
+		try {
+			await setup.exec(sql);
+		} finally {
+			await setup.close();
+		}
+		const db = createClient({ schema, database: PG_URL as string, dialect: "postgres" });
+		try {
+			const ada = await db.users.insert({ email: testEmail("ada"), name: "Ada" });
+			const bob = await db.users.insert({ email: testEmail("bob"), name: "Bob" });
+			await db.posts.insert({ authorId: ada.id, title: "A", views: 10, rating: 4.5 });
+			await db.posts.insert({ authorId: ada.id, title: "B", views: 20, rating: 4.5 });
+			await db.posts.insert({ authorId: ada.id, title: "C", views: 5, rating: 3 });
+			await db.posts.insert({ authorId: bob.id, title: "D", views: null, rating: null });
+			await db.posts.insert({ authorId: bob.id, title: "E", views: null, rating: null });
+
+			const byAuthor = await db.posts.groupBy({
+				by: ["authorId"],
+				aggregates: { rows: { count: true }, total: { sum: "views" }, avg: { avg: "views" } },
+				having: { rows: { eq: 3 }, total: { gt: 10, lte: 35 }, avg: { gte: 10, lt: 20 } },
+			});
+			expect(byAuthor).toHaveLength(1);
+			expect(byAuthor[0]).toMatchObject({ authorId: ada.id, rows: 3, total: 35 });
+			expect(byAuthor[0]!.avg).toBeCloseTo(35 / 3);
+
+			const paged = await db.posts.groupBy({
+				by: ["authorId"],
+				aggregates: { rows: { count: true }, total: { sum: "views" } },
+				having: { rows: { gte: 2 } },
+				orderBy: [{ total: "desc" }, { authorId: "asc" }],
+				limit: 1,
+				offset: 1,
+			});
+			expect(paged).toEqual([{ authorId: ada.id, rows: 3, total: 35 }]);
+
+			const asc = await db.posts.groupBy({
+				by: ["rating"],
+				aggregates: { n: { count: true }, total: { sum: "views" } },
+				orderBy: [{ rating: "asc" }],
+			});
+			expect(asc).toEqual([
+				{ rating: 3, n: 1, total: 5 },
+				{ rating: 4.5, n: 2, total: 30 },
+				{ rating: null, n: 2, total: null },
+			]);
+			const desc = await db.posts.groupBy({
+				by: ["rating"],
+				aggregates: { n: { count: true }, total: { sum: "views" } },
+				orderBy: [{ rating: "desc" }],
+			});
+			expect(desc).toEqual([
+				{ rating: null, n: 2, total: null },
+				{ rating: 4.5, n: 2, total: 30 },
+				{ rating: 3, n: 1, total: 5 },
+			]);
+			const ordered = await db.posts.groupBy({
+				by: ["rating"],
+				aggregates: { n: { count: true } },
+				orderBy: [{ n: "desc" }, { rating: "asc" }],
+			});
+			expect(ordered.map((row) => row.rating)).toEqual([4.5, null, 3]);
+
+			await expect(
+				db.posts.groupBy({
+					by: ["authorId"],
+					aggregates: { rows: { count: true } },
+					having: { nope: { gte: 1 } },
+				} as never),
+			).rejects.toMatchObject({ code: "KRF4005" });
+			await expect(
+				db.posts.groupBy({
+					by: ["authorId"],
+					aggregates: { rows: { count: true } },
+					having: { authorId: { gte: 1 } },
+				} as never),
+			).rejects.toMatchObject({ code: "KRF4005" });
+			await expect(
+				db.posts.groupBy({
+					by: ["authorId"],
+					aggregates: { rows: { count: true } },
+					having: { rows: { gte: "2" } },
+				} as never),
+			).rejects.toMatchObject({ code: "KRF4005" });
+			await expect(
+				db.posts.groupBy({
+					by: ["authorId"],
+					aggregates: { rows: { count: true } },
+					limit: 1,
 				} as never),
 			).rejects.toMatchObject({ code: "KRF4005" });
 		} finally {
