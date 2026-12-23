@@ -62,7 +62,12 @@ const pkg = JSON.parse(read("packages/kerflet/package.json")) as {
 	bugs?: { url?: string };
 	keywords?: string[];
 };
-check("package version is 0.3.1", pkg.version === "0.3.1", `version=${pkg.version ?? "missing"}`);
+const versionParts = (pkg.version ?? "").split(".").map((part) => Number(part));
+const versionAtLeastV031 =
+	versionParts.length === 3 &&
+	versionParts.every((part) => Number.isInteger(part) && part >= 0) &&
+	(versionParts[0] > 0 || versionParts[1] > 3 || (versionParts[1] === 3 && versionParts[2] >= 1));
+check("package version is 0.3.1 or later", versionAtLeastV031, `version=${pkg.version ?? "missing"}`);
 check("package name is scoped", pkg.name === "@mq-dev/kerflet", `name=${pkg.name ?? "missing"}`);
 check(
 	"package metadata is publish-ready",
@@ -89,7 +94,7 @@ check(
 const readme = read("README.md");
 check(
 	"README labels the 0.3 release",
-	readme.includes("v0.3.1") &&
+	(readme.includes("v0.3") || readme.includes("v0.4")) &&
 		!readme.includes("v0.2 implemented") &&
 		!readme.includes("v0.2 supports"),
 	"stale README version label",
@@ -97,7 +102,7 @@ check(
 const design = read("docs/design.md");
 check(
 	"design contract labels 0.3",
-	design.includes("v0.3 contract") && !design.includes("v0.2 contract"),
+	(design.includes("v0.3 contract") || design.includes("v0.4 contract")) && !design.includes("v0.2 contract"),
 	"stale design contract label",
 );
 const llms = read("docs/llms.txt");

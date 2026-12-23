@@ -899,7 +899,7 @@ describe("client runtime", () => {
 		}
 	});
 
-	it("selects nested relation trees with hidden keys, nullable relations and query counts", async () => {
+	it("F43 selects nested relation trees with hidden keys, nullable relations and query counts", async () => {
 		await withClient(async ({ db, spy }) => {
 			const ada = await db.users.insert({ email: testEmail("ada"), name: "Ada" });
 			const bob = await db.users.insert({ email: testEmail("bob"), name: "Bob", bio: "Editor" });
@@ -1091,7 +1091,7 @@ describe("client runtime", () => {
 		});
 	});
 
-	it("groups with having predicates, typed ordering, paging and explicit null ordering", async () => {
+	it("F44 groups with having predicates, typed ordering, paging and explicit null ordering", async () => {
 		await withClient(async ({ db }) => {
 			const ada = await db.users.insert({ email: testEmail("ada"), name: "Ada" });
 			const bob = await db.users.insert({ email: testEmail("bob"), name: "Bob" });

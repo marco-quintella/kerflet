@@ -16,6 +16,7 @@
     "check": "pnpm typecheck && pnpm lint && pnpm build && pnpm test && pnpm typecheck:fixtures",
     "verify:v0.1": "node scripts/verify-v0.1.ts",
     "verify:v0.3": "node scripts/verify-v0.3.ts",
+    "verify:v0.4": "node scripts/verify-v0.4.ts",
     "formal:tla": "bash scripts/formal-tla.sh",
     "formal:lean": "bash scripts/formal-lean.sh"
   },

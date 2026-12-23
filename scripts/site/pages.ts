@@ -94,7 +94,7 @@ export function renderHomePage(): string {
 	const content = `<main id="main">
     <section class="hero wrap" aria-labelledby="hero-title">
       <div class="hero-copy">
-        <span class="eyebrow">TypeScript ORM · v0.2.0</span>
+        <span class="eyebrow">TypeScript ORM · v0.4.0</span>
         <h1 id="hero-title">Cut to fit<span class="stop">.</span></h1>
         <p class="hero-lede"><strong>The agent-friendly TypeScript ORM.</strong> Schema, types, and migrations that fit, and fail loudly when they don't.</p>
         <div class="hero-actions">

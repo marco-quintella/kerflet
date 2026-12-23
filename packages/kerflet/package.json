@@ -1,6 +1,6 @@
 {
   "name": "@mq-dev/kerflet",
-  "version": "0.3.1",
+  "version": "0.4.0",
   "description": "The agent-friendly TypeScript ORM. Schema, types, and migrations that fit, and fail loudly when they don't.",
   "license": "MIT",
   "type": "module",

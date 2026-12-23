@@ -13,7 +13,7 @@ Gates, from earliest to latest:
 | Lint | The shipped ESLint preset | A standard rule flags the pattern |
 | Docs | `docs/llms.txt` | The guide shows the one right way; a test keeps it in sync with the exports |
 
-There are 41 entries: 38 shipped in v0.1 and 3 added in v0.2. Every entry marked `v0.1` has a test whose name carries the `F` id: most live in `tests/agent-bugs/`, while the Lint and Docs entries wrap their lint fixture or docs sync check in tests carrying `F13`, `F37`, and `F38`.
+There are 44 entries: 38 shipped in v0.1, 3 added in v0.2 and 3 added in v0.4. Every entry marked `v0.1` has a test whose name carries the `F` id: most live in `tests/agent-bugs/`, while the Lint and Docs entries wrap their lint fixture or docs sync check in tests carrying `F13`, `F37`, and `F38`. The v0.4 query entries F42 to F44 are covered in the client and PostgreSQL suites.
 
 ## Schema and types
 
@@ -85,6 +85,14 @@ There are 41 entries: 38 shipped in v0.1 and 3 added in v0.2. Every entry marked
 | F39 | Migrates tables whose foreign keys point at a table later in alphabetical order | PostgreSQL rejects the migration | Migrate | Emitter orders `CREATE TABLE` by foreign key dependencies; tested against a real database | v0.2 |
 | F40 | Sends `id: null` to a PostgreSQL identity column | Identity inserts NULL instead of generating an id | Runtime | Integer ids are omitted on insert so the identity default fills them | v0.2 |
 | F41 | Writes `?` placeholders in raw SQL for PostgreSQL | Syntax error or wrong bind order | Runtime | The `sql` template emits `$1..$n` for PostgreSQL and `?` for SQLite | v0.2 |
+
+## Query expressiveness
+
+| ID | What the agent does | What goes wrong | Gate | Enforced by | Version |
+| --- | --- | --- | --- | --- | --- |
+| F42 | Nests `with` from an inverse relation back into a forward relation, such as `users -> posts -> author` | The inner relation disappears silently and the query returns fewer fields | Runtime | Forward relation loading uses the source table for FK lookup and encoding; regression covered on SQLite and PostgreSQL | v0.4 |
+| F43 | Projects a relation with `select` and relies on the result shape or query count | Hidden join keys leak into rows or types, an unselected `id` is required, or relations turn into N+1 queries | Type, Runtime | Relation tree plans fetch hidden keys internally, parse only selected columns with `KRF4004` on bad data, and use one query per relation level; type fixtures cover the shape | v0.4 |
+| F44 | Uses a SQL alias in `HAVING` or relies on the database's default null ordering in `groupBy` | SQLite accepts the alias while PostgreSQL rejects it, and null groups sort differently across dialects | Type, Runtime | `having` compiles with repeated aggregate expressions, null ordering is explicit `NULLS LAST`/`NULLS FIRST`, and invalid inputs throw `KRF4005` | v0.4 |
 
 ## Adding an entry
 

@@ -49,6 +49,7 @@ jobs:
       - run: pnpm test
       - run: node scripts/verify-v0.2.ts
       - run: node scripts/verify-v0.3.ts
+      - run: node scripts/verify-v0.4.ts
       - run: node scripts/verify-eval.ts
       - run: pnpm build:site
       - run: pnpm typecheck:fixtures
