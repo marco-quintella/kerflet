@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.3.1 (2026-12-22)
+
+Package identity and npm publication fix.
+
+### Changed
+
+- Package name is `@mq-dev/kerflet`. The unscoped name `kerflet` was rejected by npm as too similar to `leaflet`; the CLI binary remains `kerflet`, and imports/docs now use `@mq-dev/kerflet` and its subpaths.
+- Examples, test fixtures, scaffolding templates, package README and release checks use the scoped package name.
+
 ## 0.3.0 (2026-12-22)
 
 Query and transaction completion.

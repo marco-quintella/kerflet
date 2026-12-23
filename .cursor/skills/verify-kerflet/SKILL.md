@@ -40,7 +40,7 @@ bash .cursor/skills/verify-kerflet/scripts/doctor.sh
 ```
 
 It checks the Node version (22.18+ on the 22 line, or 24+), that `dist/cli/main.js` exists,
-that the workspace link `examples/todo-sqlite/node_modules/kerflet` exists,
+that the workspace link `examples/todo-sqlite/node_modules/@mq-dev/kerflet` exists,
 and that `kerflet doctor --json` runs on the example and reports `nodeOk: true`.
 Exit code 0 means the instance is worth driving. It writes nothing.
 

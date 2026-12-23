@@ -1,4 +1,4 @@
-import { createClient } from "kerflet";
+import { createClient } from "@mq-dev/kerflet";
 import {
 	boolean,
 	defineSchema,
@@ -11,7 +11,7 @@ import {
 	table,
 	text,
 	timestamp,
-} from "kerflet/schema";
+} from "@mq-dev/kerflet/schema";
 
 export interface PostMeta {
 	tags: string[];

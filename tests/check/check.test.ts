@@ -167,7 +167,7 @@ describe("kerflet check", () => {
 	});
 
 	it("maps schema errors to KRF1xxx findings and bad schema files to KRF5004", () => {
-		const project = makeTempProject({ schema: 'import { defineSchema, table, text } from "kerflet/schema";\nexport default defineSchema({ users: table("users", { email: text() }) });\n' });
+		const project = makeTempProject({ schema: 'import { defineSchema, table, text } from "@mq-dev/kerflet/schema";\nexport default defineSchema({ users: table("users", { email: text() }) });\n' });
 		try {
 			const result = project.cli(["check", "--json"]);
 			expect(result.status).toBe(1);
@@ -196,12 +196,12 @@ describe("kerflet check", () => {
 			expect(missing.status).toBe(1);
 			expect(findCode(parseEnvelope(missing.stdout), "KRF5001").hint).toContain("kerflet.config.ts");
 
-			project.writeConfig('import { defineConfig } from "kerflet/config";\nexport default defineConfig({ bogus: 1 } as never);\n');
+			project.writeConfig('import { defineConfig } from "@mq-dev/kerflet/config";\nexport default defineConfig({ bogus: 1 } as never);\n');
 			const unknownField = project.cli(["check", "--json"]);
 			expect(unknownField.status).toBe(1);
 			expect(findCode(parseEnvelope(unknownField.stdout), "KRF5002").detail.join(" ")).toContain("bogus");
 
-			project.writeConfig('import { defineConfig } from "kerflet/config";\nexport default defineConfig({ schema: 42 } as never);\n');
+			project.writeConfig('import { defineConfig } from "@mq-dev/kerflet/config";\nexport default defineConfig({ schema: 42 } as never);\n');
 			const badType = project.cli(["check", "--json"]);
 			expect(badType.status).toBe(1);
 			expect(findCode(parseEnvelope(badType.stdout), "KRF5002").detail.join(" ")).toContain("schema");

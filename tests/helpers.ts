@@ -14,7 +14,7 @@ export const EXAMPLE_DIR = join(REPO_ROOT, "examples", "todo-sqlite");
 export const CLI_PATH = join(REPO_ROOT, "packages", "kerflet", "dist", "cli", "main.js");
 const TEMP_ROOT = join(EXAMPLE_DIR, "data");
 
-export const DEFAULT_SCHEMA = `import { boolean, defineSchema, enumOf, id, index, integer, json, table, text, timestamp } from "kerflet/schema";
+export const DEFAULT_SCHEMA = `import { boolean, defineSchema, enumOf, id, index, integer, json, table, text, timestamp } from "@mq-dev/kerflet/schema";
 
 interface PostMeta {
 	tags: string[];
@@ -53,7 +53,7 @@ export const posts = table(
 export default defineSchema({ users, posts });
 `;
 
-export const DEFAULT_CONFIG = `import { defineConfig } from "kerflet/config";
+export const DEFAULT_CONFIG = `import { defineConfig } from "@mq-dev/kerflet/config";
 
 export default defineConfig({
 	schema: "./src/db/schema.ts",

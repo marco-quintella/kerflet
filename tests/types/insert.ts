@@ -1,5 +1,5 @@
-import type { InferSelect } from "kerflet";
-import { id, table, text } from "kerflet/schema";
+import type { InferSelect } from "@mq-dev/kerflet";
+import { id, table, text } from "@mq-dev/kerflet/schema";
 import { db } from "./schema.ts";
 
 const testEmail = (local: string): string => `${local}@example.com`;

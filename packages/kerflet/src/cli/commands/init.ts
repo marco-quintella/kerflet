@@ -6,7 +6,7 @@ import { runCheck } from "../../check/run-check.ts";
 import { createMigration } from "../../migrate/create.ts";
 import { toInfo, type CommandOutput } from "../output.ts";
 
-const SCHEMA_SOURCE = `import { boolean, defineSchema, id, table, text, timestamp } from "kerflet/schema";
+const SCHEMA_SOURCE = `import { boolean, defineSchema, id, table, text, timestamp } from "@mq-dev/kerflet/schema";
 
 const notes = table("notes", {
 	id: id.integer(),
@@ -20,7 +20,7 @@ export default defineSchema({ notes });
 
 function configSource(dialect: Dialect): string {
 	if (dialect === "postgres") {
-		return `import { defineConfig } from "kerflet/config";
+		return `import { defineConfig } from "@mq-dev/kerflet/config";
 
 export default defineConfig({
 	schema: "./src/db/schema.ts",
@@ -30,7 +30,7 @@ export default defineConfig({
 });
 `;
 	}
-	return `import { defineConfig } from "kerflet/config";
+	return `import { defineConfig } from "@mq-dev/kerflet/config";
 
 export default defineConfig({
 	schema: "./src/db/schema.ts",

@@ -62,7 +62,8 @@ const pkg = JSON.parse(read("packages/kerflet/package.json")) as {
 	bugs?: { url?: string };
 	keywords?: string[];
 };
-check("package version is 0.3.0", pkg.version === "0.3.0", `version=${pkg.version ?? "missing"}`);
+check("package version is 0.3.1", pkg.version === "0.3.1", `version=${pkg.version ?? "missing"}`);
+check("package name is scoped", pkg.name === "@mq-dev/kerflet", `name=${pkg.name ?? "missing"}`);
 check(
 	"package metadata is publish-ready",
 	existsSync(join(ROOT, "packages/kerflet/README.md")) &&
@@ -82,13 +83,13 @@ check(
 const changelog = read("CHANGELOG.md");
 check(
 	"changelog has 0.3.0 and 0.2.0 entries",
-	changelog.includes("## 0.3.0") && changelog.includes("## 0.2.0"),
+	changelog.includes("## 0.3.1") && changelog.includes("## 0.3.0") && changelog.includes("## 0.2.0"),
 	"missing release entries",
 );
 const readme = read("README.md");
 check(
 	"README labels the 0.3 release",
-	readme.includes("v0.3.0") &&
+	readme.includes("v0.3.1") &&
 		!readme.includes("v0.2 implemented") &&
 		!readme.includes("v0.2 supports"),
 	"stale README version label",

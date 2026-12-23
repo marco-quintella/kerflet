@@ -3,7 +3,7 @@ import { mkdirSync, readFileSync, readdirSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { pathToFileURL } from "node:url";
-import type { Client } from "kerflet";
+import type { Client } from "@mq-dev/kerflet";
 import schema from "./db/schema.ts";
 
 export type Db = Client<typeof schema>;
@@ -37,7 +37,7 @@ export async function openDb(): Promise<Db> {
 	init.close();
 
 	const require = createRequire(import.meta.url);
-	const entry = pathToFileURL(require.resolve("kerflet"));
+	const entry = pathToFileURL(require.resolve("@mq-dev/kerflet"));
 	const clientModule = (await import(new URL("./client/client.js", entry).href)) as {
 		createClientWithDriver: (
 			options: { schema: typeof schema; database: string; dialect: "sqlite" },

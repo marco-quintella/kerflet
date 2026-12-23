@@ -30,7 +30,7 @@ importers:
 
   examples/todo-sqlite:
     dependencies:
-      kerflet:
+      '@mq-dev/kerflet':
         specifier: workspace:*
         version: link:../../packages/kerflet
 

@@ -1,4 +1,4 @@
-import { defineConfig } from "kerflet/config";
+import { defineConfig } from "@mq-dev/kerflet/config";
 
 export default defineConfig({
 	schema: "./src/db/schema.ts",

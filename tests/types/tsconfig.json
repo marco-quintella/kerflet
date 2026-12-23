@@ -5,10 +5,10 @@
 		"rewriteRelativeImportExtensions": false,
 		"declaration": false,
 		"paths": {
-			"kerflet": ["../../packages/kerflet/src/index.ts"],
-			"kerflet/schema": ["../../packages/kerflet/src/schema/index.ts"],
-			"kerflet/config": ["../../packages/kerflet/src/config/define.ts"],
-			"kerflet/lint": ["../../packages/kerflet/src/lint/eslint-preset.ts"]
+			"@mq-dev/kerflet": ["../../packages/kerflet/src/index.ts"],
+			"@mq-dev/kerflet/schema": ["../../packages/kerflet/src/schema/index.ts"],
+			"@mq-dev/kerflet/config": ["../../packages/kerflet/src/config/define.ts"],
+			"@mq-dev/kerflet/lint": ["../../packages/kerflet/src/lint/eslint-preset.ts"]
 		}
 	},
 	"include": ["./**/*.ts"]
